@@ -35,12 +35,12 @@
 
 ## اجرای محلی
 
-پشته فعلی: Next.js App Router، PostgreSQL و Drizzle ORM.
+پشته فعلی: Next.js App Router، PostgreSQL و Drizzle ORM. پس از تنظیم `.env` و نصب وابستگی‌ها، دستورهای توسعه را به همین ترتیب اجرا کنید:
 
-```bash
-npx drizzle-kit push
-npx tsx src/db/seed.ts
+~~~bash
+npm run db:push
+npm run db:seed:demo
 npm run dev
-```
+~~~
 
-این نسخه در حالت **دمو** اجرا می‌شود (تغییر نقش بدون نیاز به رمز عبور). پیش از استقرار عملیاتی، احراز هویت واقعی را مطابق چک‌لیست [`ARCHITECTURE.md`](./ARCHITECTURE.md) فعال کنید.
+اجرای `npm run db:seed:demo` اختیاری است. دستور `db:push` ساختار پایگاه داده را تغییر می‌دهد؛ فقط از پایگاه داده توسعه استفاده کنید. این نسخه در حالت **دمو** اجرا می‌شود (تغییر نقش بدون نیاز به رمز عبور). پیش از استقرار عملیاتی، احراز هویت واقعی را مطابق چک‌لیست [`ARCHITECTURE.md`](./ARCHITECTURE.md) فعال کنید.
