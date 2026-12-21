@@ -1,5 +1,13 @@
 # PHP and MariaDB transition
 
+## Current experimental implementation
+
+The PHP API now includes experimental session authentication, authorization, CRM operations and spreadsheet import handling. The notes below describe the earlier baseline and are retained as historical context; statements that these components are absent no longer describe the current source. This implementation remains a prerelease: endpoint parity, security, hosting compatibility and recovery must be reviewed and tested before real customer use.
+
+For an isolated MariaDB 11.4 test database, apply all migrations in order and run `node php-backend/tests/api.mjs` from the repository root. This test modifies its configured test database and must never target production. Create deployment artifacts only from a published, reviewed commit. Configuration and administrator credentials must remain private and outside the web root. The hosted schema has been initialized separately; no customer data has been imported.
+
+## Earlier baseline assessment
+
 This directory is an incomplete implementation and must not be deployed as a working CRM. The existing Next.js application still uses PostgreSQL. No customer data or production database has been migrated.
 
 `migrations/001_initial.sql` is an initial MariaDB 11.4 schema derived from the current data model. It has not been approved for production import. IDs must be supplied by the application. Tracking and phone normalization indexes, concurrency behavior, existing data migration, and the complete API remain to be implemented and verified. SQL DDL may implicitly commit in MariaDB; back up and rehearse any future migration on a disposable database before applying it. phpMyAdmin is an administrative client, not the application's database driver.

@@ -51,7 +51,12 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
   const inspect = async () => {
     if (!file || busy) return;
     setBusy(true); setError("");
-    try { const res = await request<{ preview: ExcelPreview }>("/api/leads/import", { method: "POST", body: form("preview") }); setPreview(res.preview); setStage(1); }
+    try { if(process.env.NEXT_PUBLIC_PHP==="1"){
+        const parsed=await (await import("@/lib/spreadsheet")).parseSpreadsheet(file);
+        if(parsed.preview.total>2000) throw new Error("فایل را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.");
+        setPreview(parsed.preview); setStage(1); return;
+      }
+      const res = await request<{ preview: ExcelPreview }>("/api/leads/import", { method: "POST", body: form("preview") }); setPreview(res.preview); setStage(1); }
     catch (err) { setError(reason(err)); } finally { setBusy(false); }
   };
   const execute = async () => {
@@ -59,6 +64,13 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
     setBusy(true); setError(""); setProgress(null);
     let finished = false;
     try {
+      if(process.env.NEXT_PUBLIC_PHP==="1"){
+        const parsed=await (await import("@/lib/spreadsheet")).parseSpreadsheet(file);
+        const payload=JSON.stringify({mode,policy,addNew:canInsert && addNew,filename:file.name,rows:Array.from(parsed.rows())});
+        if(new Blob([payload]).size>8000000) throw new Error("حجم داده زیاد است؛ فایل را تقسیم کنید.");
+        const res=await request<{stats:ImportResult}>("/api/leads/import",{method:"POST",body:payload});
+        setResult(res.stats); setStage(2); refresh(); return;
+      }
       const res = await fetch("/api/leads/import", { method: "POST", headers: { Accept: "application/x-ndjson" }, body: form("commit") });
       if (!res.ok || !res.body) { const body = await res.json().catch(() => null); throw new Error(body?.error || "پردازش فایل شروع نشد."); }
       const reader = res.body.getReader();

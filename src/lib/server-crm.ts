@@ -6,9 +6,8 @@ import { initializeDemo } from "@/db/demo";
 import { getTodayJalali, isUuid, mobileKey, normalizeDay, toLatin, trackingKey } from "@/lib/jalali";
 import { columns, defaultSettings, entityField, entityTypes, mergeConfig, roleRights, stages, type EventKind, type Field, type Role, type Settings, type WorkspaceConfig } from "@/types/crm";
 
-export class UserError extends Error {
-  constructor(message: string, public status = 400) { super(message); }
-}
+import { UserError } from "./user-error";
+export { UserError };
 export function rejected(err: unknown) {
   if (err instanceof UserError) return Response.json({ error: err.message }, { status: err.status });
   const e = err as { code?: string; cause?: { code?: string } } | null;

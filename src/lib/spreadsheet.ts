@@ -1,7 +1,9 @@
 import * as XLSX from "@e965/xlsx";
-import { columns, type ExcelPreview, type Field } from "@/types/crm";
+import { exportColumns as columns, type ExcelPreview } from "@/types/crm";
+type Field = typeof columns[number][0];
 import { isUuid, mobileKey, normalizeDay, toLatin, trackingKey } from "@/lib/jalali";
-import { UserError, type LeadChanges } from "@/lib/server-crm";
+import { UserError } from "./user-error";
+import type { LeadChanges } from "@/lib/server-crm";
 
 export const maxFile = 40 * 1024 * 1024;
 const maxRows = 250_000;
@@ -19,20 +21,21 @@ const aliases = new Map<string, Field | "id">();
 for (const [key, label] of [...columns, ["id", idLabel] as const]) {
   for (const text of [key, label, ...(extras[key] || [])]) aliases.set(normalize(text), key);
 }
-function xlsxSize(bytes: Buffer) {
+function xlsxSize(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); --i) {
-    if (bytes.readUInt32LE(i) === 0x06054b50 && i + 22 + bytes.readUInt16LE(i + 20) === bytes.length) { eocd = i; break; }
+    if (view.getUint32(i,true) === 0x06054b50 && i + 22 + view.getUint16(i + 20,true) === bytes.length) { eocd = i; break; }
   }
   if (eocd === -1) throw new UserError("ساختار فایل اکسل سالم نیست.");
-  const count = bytes.readUInt16LE(eocd + 10);
-  let position = bytes.readUInt32LE(eocd + 16), total = 0;
+  const count = view.getUint16(eocd + 10,true);
+  let position = view.getUint32(eocd + 16,true), total = 0;
   if (count > 1500) throw new UserError("تعداد بخش‌های فایل بیش از حد مجاز است.");
   for (let i = 0; i < count; ++i) {
-    if (position + 46 > eocd || bytes.readUInt32LE(position) !== 0x02014b50) throw new UserError("ساختار فایل اکسل سالم نیست.");
-    total += bytes.readUInt32LE(position + 24);
+    if (position + 46 > eocd || view.getUint32(position,true) !== 0x02014b50) throw new UserError("ساختار فایل اکسل سالم نیست.");
+    total += view.getUint32(position + 24,true);
     if (total > 285 * 1024 * 1024) throw new UserError("دادهٔ بازشدهٔ فایل بیش از حد حجیم است. فایل را به چند بخش تقسیم کنید.", 413);
-    position += 46 + bytes.readUInt16LE(position + 28) + bytes.readUInt16LE(position + 30) + bytes.readUInt16LE(position + 32);
+    position += 46 + view.getUint16(position + 28,true) + view.getUint16(position + 30,true) + view.getUint16(position + 32,true);
   }
 }
 
@@ -41,9 +44,9 @@ export async function parseSpreadsheet(file: File) {
   const ext = file.name.split(".").at(-1)?.toLowerCase();
   if (!ext || !["xls", "xlsx", "csv"].includes(ext)) throw new UserError("فرمت فایل باید XLSX، XLS یا CSV باشد.");
   if (!file.size || file.size > maxFile) throw new UserError("فایل خالی است یا از سقف ۴۰ مگابایت عبور کرده است.", 413);
-  const bytes = Buffer.from(await file.arrayBuffer());
+  const bytes = new Uint8Array(await file.arrayBuffer());
   if (ext === "xlsx") xlsxSize(bytes);
-  if (ext === "xls" && bytes.subarray(0, 4).toString("hex") !== "d0cf11e0") throw new UserError("ساختار فایل XLS قابل خواندن نیست؛ آن را به XLSX تبدیل کنید.");
+  if (ext === "xls" && bytes.slice(0,4).join() !== "208,207,17,224") throw new UserError("ساختار فایل XLS قابل خواندن نیست؛ آن را به XLSX تبدیل کنید.");
   let book: XLSX.WorkBook;
   try {
     const options: XLSX.ParsingOptions = { dense: true, raw: true, cellText: false, cellNF: true, cellHTML: false, cellFormula: false, sheetRows: maxRows + 18, sheets: 0 };
@@ -56,7 +59,7 @@ export async function parseSpreadsheet(file: File) {
         catch { text = new TextDecoder("windows-1256").decode(bytes); }
       }
       book = XLSX.read(text, { ...options, type: "string" });
-    } else book = XLSX.read(bytes, { ...options, type: "buffer" });
+    } else book = XLSX.read(bytes, { ...options, type: "array" });
   } catch { throw new UserError("فایل قابل خواندن نیست. فایل سالم و بدون رمز انتخاب کنید."); }
   const name = book.SheetNames[0], sheet = book.Sheets[name];
   if (!sheet?.["!ref"]) throw new UserError("برگه اول فایل خالی است.");

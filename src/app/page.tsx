@@ -84,8 +84,9 @@ export default function Page() {
   const leadList = (scope = "all") => go("leads", scope === "all" ? {} : { scope });
   const members = team.data?.data || [];
   const canSee = allowed(view, session);
+  if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.error === "ورود لازم است.") return <SignIn/>;
   return <>
-    <Shell view={view} session={session} due={stats.data?.summary.today} overdue={stats.data?.summary.overdue} go={go} openSearch={() => setLayer({ type: "search" })} openProfile={() => setLayer({ type: "profile" })} openQueue={dueList} openHelp={() => setLayer({ type: "help" })}>
+    <Shell view={view} session={session} due={stats.data?.summary.today} overdue={stats.data?.summary.overdue} go={go} openSearch={() => setLayer({ type: "search" })} openProfile={() => process.env.NEXT_PUBLIC_PHP === "1" ? (confirm("از حساب خارج شوید؟") && request("/api/auth/logout",json("POST",{})).then(()=>location.reload()).catch(err=>toast(reason(err),"error"))) : setLayer({type:"profile"})} openQueue={dueList} openHelp={() => setLayer({ type: "help" })}>
       {workspace.error && <Failure message={workspace.error} retry={workspace.reload}/>}
       {view === "home" ? <DashboardView dashboard={stats.data} error={stats.error} retry={stats.reload} session={session} newLead={newLead} leadList={leadList} dueList={dueList} importData={() => go("import")} openLead={openLead}/> :
         !session ? <section className="panel"><Loading/></section> : !canSee ? <section className="panel"><Empty title="این بخش برای نقش فعلی در دسترس نیست" text="می‌توانید نمای کلی یا پرونده‌های در دسترس خود را باز کنید." icon={<ShieldCheck size={24}/>} action={<Button onClick={() => go("home")}>بازگشت به داشبورد</Button>}/></section> :
@@ -136,4 +137,21 @@ function ProfileDialog({ session, close, choose }: { session: Session | null; cl
       </form>}
     </div>
   </Modal>;
+}
+function SignIn(){
+  const [error,setError]=useState("");
+  return <main dir="rtl" style={{maxWidth:420,margin:"12vh auto",padding:28,background:"white",borderRadius:18}}>
+    <h1>ورود به سازا CRM</h1>
+    <form style={{display:"grid",gap:20,marginTop:24}} onSubmit={async event=>{
+      event.preventDefault();
+      const data=new FormData(event.currentTarget);
+      try { await request("/api/auth/login",json("POST",Object.fromEntries(data))); location.reload(); }
+      catch(err){setError(reason(err));}
+    }}>
+      <label className="field">ایمیل<input dir="ltr" name="email" type="email" autoComplete="username" required/></label>
+      <label className="field">رمز عبور<input dir="ltr" name="password" type="password" autoComplete="current-password" required/></label>
+      <button type="submit" style={{background:"#523abb",padding:12,color:"white",borderRadius:10}}>ورود</button>
+      <span role="alert">{error}</span>
+    </form>
+  </main>
 }

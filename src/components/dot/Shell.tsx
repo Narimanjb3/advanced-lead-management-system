@@ -53,7 +53,7 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
   const change = (next: View) => { setDrawer(false); setAlerts(false); go(next); };
   const profile = () => { setDrawer(false); openProfile(); };
   const help = () => { setDrawer(false); openHelp(); };
-  const name = cleanName(session?.user.name) || "پروفایل دمو";
+  const name = cleanName(session?.user.name) || "حساب کاربری";
   const status = session ? roles[session.user.role] : "فضای کاری";
   const groups = ["فضای کاری", "مدیریت داده‌ها", "مدیریت سازمان"];
   const design = session?.settings?.config?.design;
@@ -65,7 +65,7 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
     })}</nav>
     <div className="side-foot">
       <button type="button" className="nav-item side-help" onClick={help}><CircleHelp size={18}/><span>راهنمای سامانه</span></button>
-      <div className="demo-chip"><span className="demo-dot"/> محیط آزمایشی <span dir="ltr">DEMO</span></div>
+      <div className="demo-chip"><span className="demo-dot"/> {process.env.NEXT_PUBLIC_PHP==="1"?"سازا":"محیط آزمایشی"}</div>
       <button type="button" className="side-profile" onClick={profile}><Avatar name={name} tone="violet"/><span><strong>{name}</strong><small>{status}</small></span><ChevronDown size={14}/></button>
     </div>
   </>;
@@ -86,10 +86,10 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
             <button type="button" onClick={() => { setAlerts(false); openQueue("overdue"); }}><span className="mini-icon tone-orange"><Bell size={17}/></span><span><strong>پیگیری‌های معوق</strong><small>{faNumber(overdue ?? 0)} پرونده نیازمند اقدام</small></span><ArrowLeft size={15}/></button>
           </div>}
         </div>
-        <button type="button" className="top-avatar" aria-label="پروفایل و تغییر نقش دمو" onClick={profile}><Avatar name={name} tone="violet"/></button>
+        <button type="button" className="top-avatar" aria-label="پروفایل کاربری" onClick={profile}><Avatar name={name} tone="violet"/></button>
       </div></div></header>
       <main className="content" id="main-content">{children}</main>
-      <footer className="main-footer"><span dir="auto">{design?.brandName || "DOT CRM"}</span><span><i/> فضای کاری آزمایشی</span></footer>
+      <footer className="main-footer"><span dir="auto">{design?.brandName || "DOT CRM"}</span><span><i/> فضای کاری</span></footer>
     </div>
     <nav className="mobile-bar" aria-label="دسترسی سریع">{(["home", "leads", "followups"] as View[]).map((route) => { const Entry = views[route].icon; return <button type="button" key={route} aria-current={view === route ? "page" : undefined} onClick={() => change(route)}><Entry size={21}/><span>{route === "home" ? "داشبورد" : route === "leads" ? "پرونده‌ها" : "پیگیری‌ها"}</span></button>; })}<button type="button" onClick={() => setDrawer(true)}><Menu size={21}/><span>منو</span></button></nav>
   </div>;

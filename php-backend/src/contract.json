@@ -1,0 +1,241 @@
+{
+  "defaultSettings": {
+    "managerCanImport": true,
+    "managerCanSync": true,
+    "managerCanExport": true,
+    "managerCanArchive": false,
+    "requireFollowupDate": false,
+    "config": {
+      "design": {
+        "brandName": "DOT CRM",
+        "brandSubtitle": "مدیریت ارتباط با مشتریان",
+        "theme": "violet",
+        "density": "normal",
+        "radius": "normal"
+      },
+      "modules": {
+        "welcomeBanner": true,
+        "metrics": true,
+        "trendChart": true,
+        "priorityQueue": true,
+        "recentLeads": true,
+        "dossierChat": true,
+        "reportComments": true,
+        "excelSheetView": true
+      },
+      "forms": {
+        "contactStages": [
+          "تماس اولیه",
+          "نیازسنجی شده",
+          "صدور پیش‌فاکتور",
+          "مذاکره و چانه‌زنی",
+          "جلسه حضوری",
+          "تایید نهایی و عقد قرارداد",
+          "از دست رفته"
+        ],
+        "priorities": [
+          "فوری",
+          "بالا",
+          "متوسط",
+          "پایین"
+        ],
+        "callOutcomes": [
+          "پاسخ داد و مذاکره شد",
+          "عدم پاسخ",
+          "خط اشغال بود",
+          "ارسال پیام یا کاتالوگ",
+          "جلسه هماهنگ شد",
+          "پیش‌فاکتور ارسال شد",
+          "عقد قرارداد",
+          "عدم تمایل به همکاری"
+        ],
+        "projectStages": [
+          "گودبرداری و خاکبرداری",
+          "فونداسیون",
+          "اسکلت و سقف",
+          "سفت کاری",
+          "تاسیسات",
+          "نازک کاری",
+          "نما و محوطه سازی",
+          "پایان کار"
+        ],
+        "projectUsages": [
+          "مسکونی",
+          "مسکونی لوکس",
+          "تجاری - اداری",
+          "ویلایی",
+          "صنعتی",
+          "پزشکی و خدماتی",
+          "مختلط"
+        ],
+        "quickActions": [
+          "تماس مجدد",
+          "ارسال پیش‌فاکتور",
+          "هماهنگی جلسه",
+          "ارسال نمونه",
+          "ارسال کاتالوگ"
+        ]
+      },
+      "columns": {
+        "hidden": [],
+        "labels": {},
+        "required": [],
+        "excelOrder": [
+          "trackingCode",
+          "fullName",
+          "mobilePhone",
+          "position",
+          "companyName",
+          "companyAddress",
+          "landlinePhone",
+          "leadSource",
+          "province",
+          "city",
+          "projectAddress",
+          "projectStage",
+          "projectUsage",
+          "floorsCount",
+          "unitsCount",
+          "areaSqm",
+          "neededProduct",
+          "paymentTerms",
+          "contactStage",
+          "priority",
+          "description",
+          "nextAction",
+          "nextActionDate",
+          "notes",
+          "lostReason",
+          "accountType"
+        ]
+      },
+      "excel": {
+        "trackingPrefix": "LD-",
+        "defaultPolicy": "apply",
+        "autoGenerateTracking": true,
+        "allowCustomUuidOnCreate": false,
+        "matchPriority": [
+          "uuid",
+          "trackingCode",
+          "mobilePhone"
+        ]
+      }
+    }
+  },
+  "exportColumns": [
+    [
+      "trackingCode",
+      "کد پیگیری"
+    ],
+    [
+      "fullName",
+      "نام و نام خانوادگی"
+    ],
+    [
+      "mobilePhone",
+      "تلفن همراه"
+    ],
+    [
+      "position",
+      "سمت"
+    ],
+    [
+      "companyName",
+      "نام شرکت"
+    ],
+    [
+      "companyAddress",
+      "آدرس شرکت"
+    ],
+    [
+      "landlinePhone",
+      "شماره ثابت"
+    ],
+    [
+      "leadSource",
+      "منبع ورودی"
+    ],
+    [
+      "province",
+      "استان"
+    ],
+    [
+      "city",
+      "شهر"
+    ],
+    [
+      "projectAddress",
+      "آدرس پروژه"
+    ],
+    [
+      "projectStage",
+      "مرحله پروژه"
+    ],
+    [
+      "projectUsage",
+      "کاربری"
+    ],
+    [
+      "floorsCount",
+      "تعداد طبقات"
+    ],
+    [
+      "unitsCount",
+      "تعداد واحد"
+    ],
+    [
+      "areaSqm",
+      "متراژ"
+    ],
+    [
+      "neededProduct",
+      "محصول مورد نیاز"
+    ],
+    [
+      "paymentTerms",
+      "شرایط پرداخت مورد نیاز"
+    ],
+    [
+      "contactStage",
+      "مرحله ارتباط"
+    ],
+    [
+      "priority",
+      "اولویت"
+    ],
+    [
+      "description",
+      "توضیحات"
+    ],
+    [
+      "nextAction",
+      "اقدام بعدی"
+    ],
+    [
+      "nextActionDate",
+      "تاریخ اقدام بعدی"
+    ],
+    [
+      "notes",
+      "یادداشت‌ها"
+    ],
+    [
+      "lostReason",
+      "دلیل از دست رفتن مشتری"
+    ],
+    [
+      "accountType",
+      "نوع شخصیت"
+    ]
+  ],
+  "stages": [
+    "تماس اولیه",
+    "نیازسنجی شده",
+    "صدور پیش‌فاکتور",
+    "مذاکره و چانه‌زنی",
+    "جلسه حضوری",
+    "تایید نهایی و عقد قرارداد",
+    "از دست رفته"
+  ],
+  "idLabel": "شناسه پرونده"
+}

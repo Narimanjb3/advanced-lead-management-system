@@ -171,6 +171,7 @@ export function ControlView({ session, dashboard, team, revision, teamLoading, t
 
 function MemberDialog({ member, close, onSave }: { member?: User; close: () => void; onSave: (message: string) => void }) {
   const [name, setName] = useState(cleanName(member?.name));
+  const [password,setPassword]=useState("");
   const [email, setEmail] = useState(member?.email || "");
   const [phone, setPhone] = useState(member?.phone || "");
   const [role, setRole] = useState<Role>(member?.role || "sales_rep");
@@ -179,13 +180,14 @@ function MemberDialog({ member, close, onSave }: { member?: User; close: () => v
   const [error, setError] = useState("");
   const save = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
-    try { onSave((await request<{ message: string }>("/api/users", json(member ? "PATCH" : "POST", { id: member?.id, name, email, phone, role, status }))).message); }
+    try { onSave((await request<{ message: string }>("/api/users", json(member ? "PATCH" : "POST", { id: member?.id, ...(password?{password}:{}), name, email, phone, role, status }))).message); }
     catch (err) { setError(reason(err)); } finally { setBusy(false); }
   };
   return <Modal title={member ? "ویرایش عضو تیم" : "افزودن عضو تیم"} subtitle="تنظیم نقش و وضعیت حساب در فضای کاری دمو" icon={<UserRoundCog size={20}/>} busy={busy} onClose={close} footer={<><Button onClick={close} disabled={busy}>انصراف</Button><Button kind="primary" type="submit" form="member-form" disabled={busy}><Check size={16}/> ذخیره عضو</Button></>}>
     <form id="member-form" onSubmit={save} className="dialog-stack">
       {error && <Failure message={error}/>}
       <label className="field">نام و نام خانوادگی<input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120}/></label>
+      {process.env.NEXT_PUBLIC_PHP==="1" && <label className="field">رمز جدید (حداقل ۱۴ نویسه)<input className="input" type="password" autoComplete="new-password" required={!member} minLength={14} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
       <label className="field">ایمیل<input className="input" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={200} placeholder="name@example.com"/></label>
       <label className="field">تلفن<input className="input" dir="auto" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={50}/></label>
       <div className="field-grid"><label className="field">نقش<select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>{(Object.keys(roles) as Role[]).map((r) => <option key={r} value={r}>{roles[r]}</option>)}</select></label><label className="field">وضعیت<select className="input" value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">فعال</option><option value="inactive">غیرفعال</option></select></label></div>

@@ -71,7 +71,12 @@ export function Pager({ page, limit, total, totalPages, onPage }: { page: number
 export type OnToast = (message: string, type?: "success" | "error") => void;
 export function reason(err: unknown) { return err instanceof Error ? err.message : "عملیات انجام نشد."; }
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  if(process.env.NEXT_PUBLIC_PHP==="1" && init?.method && init.method!=="GET"){
+    const token=document.cookie.match(/(?:^|; *)(?:__Host-)?crm_csrf=([a-f0-9]+)/)?.[1] || "";
+    init={...init,body:init.body??"{}",headers:{"Content-Type":"application/json","X-CSRF-Token":token}};
+  }
   const response = await fetch(url, { ...init, cache: "no-store" });
+  if(process.env.NEXT_PUBLIC_PHP==="1" && response.status===401 && !["/api/workspace","/api/auth/login"].includes(url)) location.reload();
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok || body === null) throw new Error((body as { error?: string } | null)?.error || "ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.");
   return body as T;
@@ -106,6 +111,19 @@ export function saveBlob(blob: Blob, file: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1500);
 }
 export async function fileDownload(url: string, fallback: string) {
+  if(process.env.NEXT_PUBLIC_PHP==="1"){
+    const {data}=await request<{data:Record<string,string>[]}>(url);
+    const {exportColumns,idLabel}=await import("@/types/crm");
+    const rows=[[idLabel,...exportColumns.map(pair=>pair[1])],...data.map(row=>[row.id,...exportColumns.map(([key])=>row[key]??"")])];
+    if(fallback.endsWith(".csv")){
+      const {csvCell}=await import("@/lib/spreadsheet");
+      return saveBlob(new Blob(["\ufeff",rows.map(row=>row.map(csvCell).join(",")).join("\r\n")],{type:"text/csv"}),fallback);
+    }
+    const excel=await import("@e965/xlsx");
+    const book=excel.utils.book_new();
+    excel.utils.book_append_sheet(book,excel.utils.aoa_to_sheet(rows),"CRM");
+    return saveBlob(new Blob([excel.write(book,{bookType:"xlsx",type:"array"})]),fallback);
+  }
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const text = await res.json().catch(() => null);
