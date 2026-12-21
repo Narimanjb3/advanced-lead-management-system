@@ -44,3 +44,9 @@ npm run dev
 ~~~
 
 اجرای `npm run db:seed:demo` اختیاری است. دستور `db:push` ساختار پایگاه داده را تغییر می‌دهد؛ فقط از پایگاه داده توسعه استفاده کنید. این نسخه در حالت **دمو** اجرا می‌شود (تغییر نقش بدون نیاز به رمز عبور). پیش از استقرار عملیاتی، احراز هویت واقعی را مطابق چک‌لیست [`ARCHITECTURE.md`](./ARCHITECTURE.md) فعال کنید.
+
+## Production safety
+
+The current profile picker is a demo and does not authenticate users. Production API access and demo seeding are disabled until real authentication and authorization are implemented. The application still requires PostgreSQL; MariaDB conversion has not been completed. Do not expose this application to real customer data or an internet-facing deployment yet.
+
+After building, run `node --test tests/production-safety.test.mjs` to verify that production rejects demo profile selection and protected API requests even when a profile cookie is supplied.

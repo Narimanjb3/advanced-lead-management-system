@@ -5,6 +5,7 @@ import { dateOffset, tehranDay } from "@/lib/jalali";
 import { entityTypes, stages } from "@/types/crm";
 
 export async function initializeDemo() {
+  if (process.env.NODE_ENV === "production") throw new Error("Demo data cannot be initialized in production.");
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(4369201)`);
     if ((await tx.select({ id: users.id }).from(users).limit(1)).length) return;

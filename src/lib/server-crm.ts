@@ -40,6 +40,7 @@ export async function readSettings() {
 export const sessionCookie = "dot_crm_profile";
 const activeMember = eq(users.status, "active");
 export async function getActor(req: NextRequest) {
+  if (process.env.NODE_ENV === "production") throw new UserError("Secure authentication is not configured; production access is disabled.", 503);
   const requestedProfile = req.cookies.get(sessionCookie)?.value;
   const chosen = isUuid(requestedProfile) ? and(activeMember, eq(users.id, requestedProfile)) : and(activeMember, eq(users.role, "ceo"));
   const [found, settings] = await Promise.all([db.select().from(users).where(chosen).orderBy(asc(users.createdAt)).limit(1), readSettings()]);

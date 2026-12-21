@@ -1,8 +1,10 @@
 node_modules/
 .next/
+out/
 .env
 .env.*
 !.env.example
 *.tsbuildinfo
 npm-debug.log*
 coverage/
+php-backend/config.local.php

@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (process.env.NODE_ENV === "production") return Response.json({ error: "Secure authentication is not configured; production access is disabled." }, { status: 503 });
     const body = await readBody(req);
     const id = body.profileId;
     assert(isUuid(id), "پروفایل معتبر نیست.", 400);
