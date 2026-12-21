@@ -24,9 +24,11 @@ export default function Page() {
   const [layer, setLayer] = useState<Layer | null>(null);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<{ text: string; status: "success" | "error" } | null>(null);
+  const [inviteFlow, setInviteFlow] = useState(false);
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const workspace = useRemote<Session>("/api/workspace", revision);
   const session = workspace.data;
+  useEffect(() => { setInviteFlow(/^#invite=[0-9a-f]{64}$/.test(window.location.hash)); }, []);
   const profile = session?.user.id;
   const stats = useRemote<Dashboard>(profile ? `/api/stats?profile=${profile}` : null, revision);
   const team = useRemote<{ data: User[] }>(session?.rights.reports ? `/api/users?profile=${profile}` : null, revision);
@@ -61,7 +63,7 @@ export default function Page() {
   }, [layer]);
   const design = session?.settings?.config?.design;
   useEffect(() => {
-    const brand = design?.brandName || "DOT CRM";
+    const brand = design?.brandName || "SAZA CRM";
     document.title = `${brand} | ${views[view].text}`;
   }, [view, design?.brandName]);
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function Page() {
   const leadList = (scope = "all") => go("leads", scope === "all" ? {} : { scope });
   const members = team.data?.data || [];
   const canSee = allowed(view, session);
+  if (process.env.NEXT_PUBLIC_PHP === "1" && inviteFlow) return <SignIn/>;
   if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.loading) return <main className="auth-screen" dir="rtl"><Loading label="در حال بررسی حساب کاربری…"/></main>;
   if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.errorStatus === 401) return <SignIn/>;
   return <>
@@ -102,7 +105,7 @@ export default function Page() {
     {notice && <div role={notice.status === "error" ? "alert" : "status"} className={`toast toast-${notice.status}`}><CheckCircle2 size={20}/><span>{notice.text}</span><IconButton label="بستن پیام" onClick={() => setNotice(null)}><X size={16}/></IconButton></div>}
     {layer?.type === "search" && <SearchDialog close={close} openLead={openLead} all={(search) => { close(); go("leads", search ? { search } : {}); }} />}
     {layer?.type === "profile" && <ProfileDialog session={session} close={close} choose={async (id, name) => { await request("/api/workspace", json("POST", { profileId: id })); refresh(); go("home"); close(); toast(`پروفایل دمو: ${cleanName(name)}`); }}/>}
-    {layer?.type === "help" && <Modal title="راهنمای DOT CRM" subtitle="شروع سریع در فضای کاری دمو" icon={<CircleHelp size={22}/>} onClose={close} footer={<Button kind="primary" onClick={close}>متوجه شدم</Button>}><div className="dialog-stack help-list"><div><ContactRound size={20}/><span><strong>پرونده و تخصیص</strong><p>از فهرست پرونده‌ها یک سرنخ را باز کنید. برای تخصیص گروهی چند ردیف را انتخاب کنید.</p></span></div><div><CalendarClock size={20}/><span><strong>صف پیگیری و ثبت گزارش</strong><p>پیگیری‌های امروز و معوق را بررسی کنید. ثبت گزارش شامل نتیجه تماس، موعد بعدی و مرور نهایی است.</p></span></div><div><FileUp size={20}/><span><strong>مدیریت فایل‌ها</strong><p>ورود، به‌روزرسانی و خروجی اکسل هرکدام صفحه جدا دارند. نتیجه عملیات در همان صفحه و بخش سوابق دیده می‌شود.</p></span></div><Hint>این فضا برای نمایش روند کار است؛ پیش از استفاده با اطلاعات واقعی، احراز هویت را فعال کنید.</Hint></div></Modal>}
+    {layer?.type === "help" && <Modal title="راهنمای SAZA CRM" subtitle="شروع سریع در فضای کاری" icon={<CircleHelp size={22}/>} onClose={close} footer={<Button kind="primary" onClick={close}>متوجه شدم</Button>}><div className="dialog-stack help-list"><div><ContactRound size={20}/><span><strong>پرونده و تخصیص</strong><p>از فهرست پرونده‌ها یک سرنخ را باز کنید. برای تخصیص گروهی چند ردیف را انتخاب کنید.</p></span></div><div><CalendarClock size={20}/><span><strong>صف پیگیری و ثبت گزارش</strong><p>پیگیری‌های امروز و معوق را بررسی کنید. ثبت گزارش شامل نتیجه تماس، موعد بعدی و مرور نهایی است.</p></span></div><div><FileUp size={20}/><span><strong>مدیریت فایل‌ها</strong><p>ورود، به‌روزرسانی و خروجی اکسل هرکدام صفحه جدا دارند. نتیجه عملیات در همان صفحه و بخش سوابق دیده می‌شود.</p></span></div></div></Modal>}
     {session && layer?.type === "dossier" && <Dossier key={layer.id} id={layer.id} session={session} revision={revision} close={close} edit={(lead) => setLayer({ type: "edit", lead, back: lead.id })} follow={(lead) => setLayer({ type: "follow", lead, back: lead.id })} saved={refresh} toast={toast}/>}
     {session && (layer?.type === "edit" || layer?.type === "new") && <LeadForm lead={layer.type === "edit" ? layer.lead : undefined} session={session} team={members} close={() => layer.type === "edit" && layer.back ? openLead(layer.back) : close()} done={(lead, text) => { refresh(); toast(text); openLead(lead.id); }}/ >}
     {session && layer?.type === "follow" && <FollowupDialog lead={layer.lead} session={session} close={() => layer.back ? openLead(layer.back) : close()} saved={refresh} toast={toast}/>}
@@ -142,8 +145,14 @@ function ProfileDialog({ session, close, choose }: { session: Session | null; cl
 }
 function SignIn() {
   const [error, setError] = useState("");
+  const [invite, setInvite] = useState("");
+  const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const match = /^#invite=([0-9a-f]{64})$/.exec(window.location.hash);
+    if (match) { setInvite(match[1]); window.history.replaceState(null, "", window.location.pathname + window.location.search); }
+  }, []);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
@@ -153,17 +162,29 @@ function SignIn() {
     try { await request("/api/auth/login", json("POST", Object.fromEntries(data))); location.reload(); }
     catch (err) { setError(reason(err)); setBusy(false); }
   };
+  const register = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (data.password !== data.confirmPassword) { setError("رمز عبور و تکرار آن یکسان نیستند."); return; }
+    setError(""); setBusy(true);
+    try { await request("/api/auth/invitations/accept", json("POST", { ...data, token: invite })); setInvite(""); setRegistered(true); }
+    catch (err) { setError(reason(err)); } finally { setBusy(false); }
+  };
   return <main className="auth-screen" dir="rtl">
     <section className="auth-card" aria-labelledby="auth-title">
-      <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>سازا CRM</strong><small>مدیریت ارتباط با مشتریان</small></span></div>
-      <div className="auth-heading"><span>خوش آمدید</span><h1 id="auth-title">ورود به فضای کاری</h1><p>برای دسترسی به پرونده‌ها و پیگیری‌های تیم وارد حساب خود شوید.</p></div>
-      <form className="auth-form" onSubmit={submit}>
+      <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>SAZA CRM</strong><small>مدیریت ارتباط با مشتریان</small></span></div>
+      <div className="auth-heading"><span>خوش آمدید</span><h1 id="auth-title">{invite ? "ثبت‌نام با دعوت‌نامه" : "ورود به فضای کاری"}</h1><p>{invite ? "اطلاعات خود را وارد کنید؛ سمت شما توسط مدیر انتخاب شده است." : "برای دسترسی به پرونده‌ها و پیگیری‌های تیم وارد حساب خود شوید."}</p></div>
+      {registered && <Hint>حساب شما ساخته شد. با ایمیل و رمز خود وارد شوید.</Hint>}
+      <form className="auth-form" onSubmit={invite ? register : submit}>
+        {invite && <><label className="field">نام و نام خانوادگی<input className="input auth-input" name="name" autoComplete="name" maxLength={200} required disabled={busy}/></label><label className="field">شماره تماس<input className="input auth-input" dir="ltr" name="phone" type="tel" autoComplete="tel" maxLength={40} required disabled={busy}/></label></>}
         <label className="field">ایمیل<input className="input auth-input" dir="ltr" name="email" type="email" autoComplete="username" placeholder="name@example.com" required disabled={busy}/></label>
         <label className="field">رمز عبور<span className="auth-password"><input className="input auth-input" dir="ltr" name="password" type={visible ? "text" : "password"} autoComplete="current-password" required disabled={busy}/><button type="button" aria-label={visible ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>
+        {invite && <><label className="field">تکرار رمز عبور<input className="input auth-input" dir="ltr" name="confirmPassword" type="password" autoComplete="new-password" minLength={14} required disabled={busy}/></label><Hint>رمز عبور باید حداقل ۱۴ کاراکتر و حداکثر ۷۲ بایت باشد.</Hint></>}
         {error && <div className="auth-error" role="alert">{error}</div>}
-        <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال ورود…" : "ورود به حساب"}</Button>
+        <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال انجام…" : invite ? "ساخت حساب" : "ورود به حساب"}</Button>
       </form>
-      <ForgotPasswordPanel/><p className="auth-note">حساب کاربری ندارید؟ برای ایجاد حساب با مدیر فضای کاری تماس بگیرید.</p>
+      {!invite && <><ForgotPasswordPanel/><p className="auth-note">حساب کاربری ندارید؟ برای دریافت لینک دعوت با مدیر فضای کاری تماس بگیرید.</p></>}
     </section>
   </main>;
 }

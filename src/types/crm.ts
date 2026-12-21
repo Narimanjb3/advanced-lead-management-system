@@ -136,7 +136,7 @@ export const defaultQuickActions = ["تماس مجدد", "ارسال پیش‌ف
 
 export const defaultConfig: WorkspaceConfig = {
   design: {
-    brandName: "DOT CRM",
+    brandName: "SAZA CRM",
     brandSubtitle: "مدیریت ارتباط با مشتریان",
     theme: "violet",
     density: "normal",

@@ -91,6 +91,7 @@ export function ControlView({ session, dashboard, team, revision, teamLoading, t
 }) {
   const [tab, setTab] = useState<ControlTab>("team");
   const [member, setMember] = useState<User | "new" | null>(null);
+  const [inviting, setInviting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedSettings, setSavedSettings] = useState<Settings | null>(null);
   const settings = savedSettings || session.settings;
@@ -162,6 +163,7 @@ export function ControlView({ session, dashboard, team, revision, teamLoading, t
           ].map(({ title, value, icon: Icon, tone, onClick }) => <button type="button" className="panel control-shortcut" key={title} onClick={onClick}><span className={`metric-icon tone-${tone}`}><Icon size={21}/></span><span><strong>{value === undefined ? "—" : faNumber(value)}</strong><small>{title}</small></span><ArrowLeft size={17}/></button>)}
         </div>
         <TeamPanel team={team} editable add={() => setMember("new")} edit={setMember} filter={filterTeam} busy={teamLoading} error={teamError} reload={reloadTeam}/>
+        <section className="panel settings-panel"><PanelHead title="دعوت عضو جدید" subtitle="لینک اختصاصی یک‌بارمصرف با اعتبار ۴۸ ساعت" icon={<UsersRound size={20}/>} action={<Button kind="primary" size="small" onClick={() => setInviting(true)}>ایجاد لینک دعوت</Button>}/></section>
         <TeamAccessManager session={session} team={team} onChanged={refresh} toast={toast}/>
         <div className="work-grid"><section className="panel settings-panel"><PanelHead title="مجوزهای مدیر فروش" subtitle="این مجوزها برای همه اعضای دارای نقش مدیر فروش اعمال می‌شود." icon={<ShieldCheck size={21}/>}/><div className="settings-list">{(["managerCanImport", "managerCanSync", "managerCanExport", "managerCanArchive"] as const).map(row)}</div></section>
         <section className="panel settings-panel"><PanelHead title="قوانین گردش کار" subtitle="کنترل کیفیت ثبت و پیگیری پرونده‌ها" icon={<Settings2 size={20}/>}/><div className="settings-list">{row("requireFollowupDate")}<Hint>کارشناس فروش فقط پرونده‌های تخصیص‌یافته به خودش را می‌بیند. ورود و تغییر نقش در این نسخه آزمایشی است.</Hint></div></section></div>
@@ -176,7 +178,28 @@ export function ControlView({ session, dashboard, team, revision, teamLoading, t
     {tab === "uuids" && <UuidControl revision={revision} refresh={refresh} toast={toast} openLead={openLead} />}
 
     {member && <MemberDialog member={member === "new" ? undefined : member} close={() => setMember(null)} onSave={(message) => { setMember(null); refresh(); toast(message); }}/>}
+    {inviting && <InvitationDialog close={() => setInviting(false)}/>}
   </div>;
+}
+
+function InvitationDialog({ close }: { close: () => void }) {
+  const [role, setRole] = useState("sales_rep");
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const create = async () => {
+    setBusy(true); setError("");
+    try {
+      const result = await request<{ token: string }>("/api/invitations", json("POST", { role }));
+      setLink(`${window.location.origin}${window.location.pathname}#invite=${result.token}`);
+    } catch (err) { setError(reason(err)); } finally { setBusy(false); }
+  };
+  return <Modal title="دعوت عضو جدید" subtitle="لینک را فقط برای فرد موردنظر ارسال کنید." onClose={close} busy={busy}>
+    <div className="dialog-stack"><label className="field">سمت عضو<select className="input" value={role} disabled={busy || !!link} onChange={event => setRole(event.target.value)}><option value="sales_rep">کارشناس فروش</option><option value="sales_manager">مدیر فروش</option><option value="general_manager">مدیر کل</option><option value="system_admin">مدیر سیستم</option></select></label>
+      {error && <Failure message={error}/>}
+      {link ? <><Hint>این لینک یک‌بار و تا ۴۸ ساعت قابل استفاده است. هر کسی که لینک را داشته باشد می‌تواند با سمت انتخاب‌شده ثبت‌نام کند.</Hint><label className="field">لینک دعوت<input className="input" dir="ltr" readOnly value={link} onFocus={event => event.currentTarget.select()}/></label><Button onClick={() => navigator.clipboard.writeText(link).catch(() => setError("لینک را به‌صورت دستی کپی کنید."))}>کپی لینک</Button></> : <Button kind="primary" disabled={busy} onClick={create}>{busy ? "در حال ساخت…" : "ساخت لینک"}</Button>}
+    </div>
+  </Modal>;
 }
 
 function MemberDialog({ member, close, onSave }: { member?: User; close: () => void; onSave: (message: string) => void }) {

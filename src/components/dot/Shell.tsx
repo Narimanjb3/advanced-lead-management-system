@@ -89,7 +89,7 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
         <button type="button" className="top-avatar" aria-label="پروفایل کاربری" onClick={profile}><Avatar name={name} tone="violet"/></button>
       </div></div></header>
       <main className="content" id="main-content">{children}</main>
-      <footer className="main-footer"><span dir="auto">{design?.brandName || "DOT CRM"}</span><span><i/> فضای کاری</span></footer>
+      <footer className="main-footer"><span dir="auto">{design?.brandName || "SAZA CRM"}</span><span><i/> فضای کاری</span></footer>
     </div>
     <nav className="mobile-bar" aria-label="دسترسی سریع">{(["home", "leads", "followups"] as View[]).map((route) => { const Entry = views[route].icon; return <button type="button" key={route} aria-current={view === route ? "page" : undefined} onClick={() => change(route)}><Entry size={21}/><span>{route === "home" ? "داشبورد" : route === "leads" ? "پرونده‌ها" : "پیگیری‌ها"}</span></button>; })}<button type="button" onClick={() => setDrawer(true)}><Menu size={21}/><span>منو</span></button></nav>
   </div>;

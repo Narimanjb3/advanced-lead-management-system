@@ -1,4 +1,4 @@
-/* Stage 4 modular RTL panels — aligned with existing DOT CRM purple palette and card geometry */
+/* Stage 4 modular RTL panels — aligned with existing SAZA CRM purple palette and card geometry */
 .s4-panel { display: grid; gap: 16px; padding: 0 19px 19px; }
 .s4-panel > .panel-head { margin-inline: -19px; }
 .s4-panel > * { min-width: 0; }

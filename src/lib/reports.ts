@@ -92,7 +92,7 @@ export function safeCsvCell(value: unknown): string {
 export function reportToCsv(report: ReportData): string {
   const t = report.totals;
   const rows: unknown[][] = [
-    ["گزارش", "DOT CRM"],
+    ["گزارش", "SAZA CRM"],
     ["از تاریخ (میلادی)", report.range.from],
     ["تا تاریخ (میلادی)", report.range.to],
     ["منطقه زمانی", report.range.timezone],

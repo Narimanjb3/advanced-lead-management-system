@@ -12,7 +12,7 @@ export function rejected(err: unknown) {
   if (err instanceof UserError) return Response.json({ error: err.message }, { status: err.status });
   const e = err as { code?: string; cause?: { code?: string } } | null;
   if ((e?.code ?? e?.cause?.code) === "23505") return Response.json({ error: "این مقدار پیش‌تر ثبت شده است." }, { status: 409 });
-  console.error("DOT CRM request failed:", err instanceof Error ? err.name : String(err));
+  console.error("SAZA CRM request failed:", err instanceof Error ? err.name : String(err));
   return Response.json({ error: "عملیات انجام نشد. دوباره تلاش کنید." }, { status: 500 });
 }
 export const assert = (condition: unknown, message = "برای این عملیات دسترسی ندارید.", status = 403) => { if (!condition) throw new UserError(message, status); };

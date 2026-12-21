@@ -63,7 +63,7 @@ export function DateBadge({ lead, today, relative = false }: { lead: Lead; today
 export default function DashboardView({ dashboard, error, retry, session, newLead, leadList, dueList, importData, openLead }: { dashboard: DashboardData | null; error: string; retry: () => void; session: Session | null; newLead: () => void; leadList: (scope?: string) => void; dueList: (queue?: string) => void; importData: () => void; openLead: (id: string) => void }) {
   const s = dashboard?.summary;
   const mods = session?.settings?.config?.modules;
-  const brand = session?.settings?.config?.design?.brandName || "DOT CRM";
+  const brand = session?.settings?.config?.design?.brandName || "SAZA CRM";
   const showWelcome = mods ? mods.welcomeBanner : true;
   const showMetrics = mods ? mods.metrics : true;
   const showTrend = mods ? mods.trendChart : true;

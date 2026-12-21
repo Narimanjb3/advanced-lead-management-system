@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, ty
 import { faNumber } from "@/lib/jalali";
 import { cleanName, stageLabel } from "@/types/crm";
 
-export function Brand({ onClick, name = "DOT CRM", subtitle = "مدیریت ارتباط با مشتریان" }: { onClick?: () => void; name?: string; subtitle?: string }) {
+export function Brand({ onClick, name = "SAZA CRM", subtitle = "مدیریت ارتباط با مشتریان" }: { onClick?: () => void; name?: string; subtitle?: string }) {
   return <button type="button" className="brand" onClick={onClick} aria-label={`${name}، نمای کلی`}>
     <span className="brand-mark" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 28 28" fill="none"><circle cx="8" cy="8" r="3.8" fill="white"/><circle cx="20" cy="8" r="3.8" fill="white"/><circle cx="8" cy="20" r="3.8" fill="white"/><circle cx="20" cy="20" r="3.8" fill="#cfc0ff"/></svg></span>
     <span><strong dir="auto">{name}</strong><small>{subtitle}</small></span>

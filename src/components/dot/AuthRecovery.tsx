@@ -94,7 +94,7 @@ export function ResetPasswordForm() {
   };
   return <main className="auth-screen" dir="rtl">
     <section className="auth-card" aria-labelledby="reset-title">
-      <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>سازا CRM</strong><small>بازیابی رمز عبور</small></span></div>
+      <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>SAZA CRM</strong><small>بازیابی رمز عبور</small></span></div>
       <div className="auth-heading"><span>رمز جدید</span><h1 id="reset-title">تعیین رمز عبور جدید</h1><p>رمز جدید باید حداقل ۱۴ نویسه داشته باشد. پس از تغییر، همه نشست‌های قبلی بسته می‌شوند.</p></div>
       {!recoveryAvailable ? <div className="auth-error" role="alert">بازیابی رمز فقط در نسخه عملیاتی سرویس PHP فعال است.</div>
         : !ready ? null

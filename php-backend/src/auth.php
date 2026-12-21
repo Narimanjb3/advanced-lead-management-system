@@ -35,7 +35,7 @@ function deliverReset(string $email, string $token): bool {
         error_log('password reset: mail delivery is not configured');
         return false;
     }
-    $subject = '=?UTF-8?B?'.base64_encode('بازیابی رمز عبور سازا CRM').'?=';
+    $subject = '=?UTF-8?B?'.base64_encode('بازیابی رمز عبور SAZA CRM').'?=';
     $body = 'برای تعیین رمز عبور جدید روی لینک زیر کلیک کنید (معتبر تا '.RESET_TTL_MINUTES." دقیقه):\n\n"
         .$base.'#token='.$token."\n\nاگر این درخواست از شما نبود، این پیام را نادیده بگیرید.";
     $sent = mail($email, $subject, $body, "From: $from\r\nContent-Type: text/plain; charset=UTF-8");

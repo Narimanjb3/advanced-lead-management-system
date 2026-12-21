@@ -7,6 +7,7 @@ header('X-Content-Type-Options: nosniff');
 require dirname(__DIR__).'/src/common.php';
 require dirname(__DIR__).'/src/crm.php';
 require dirname(__DIR__).'/src/auth.php';
+require dirname(__DIR__).'/src/invitations.php';
 
 function dispatch(): array {
     global $db,$store,$actor,$settings,$rights,$contract,$method,$path,$body;
@@ -53,11 +54,13 @@ function dispatch(): array {
         setcookie($name.'_csrf',$pair['csrf'],$cookie);
         return ['ok'=>true];
     }
+    if ($method==='POST' && $path==='/api/auth/invitations/accept') rateLimit('invitation-ip:'.($_SERVER['REMOTE_ADDR'] ?? ''), 30);
     if ($write) {
         $db->beginTransaction();
         SazaCrm\TransactionLock::acquire($db,'crm_data');
     }
     if ($write && in_array($path,['/api/auth/password/forgot','/api/auth/password/reset'],true)) return publicRecovery($path,$body);
+    if ($method==='POST' && $path==='/api/auth/invitations/accept') return acceptInvitation($body);
     $actor=$store->find($token);
     check($actor!==null,401,'ورود لازم است.');
     if ($write) check($store->verifyCsrf($actor,$_SERVER['HTTP_X_CSRF_TOKEN']??''),403);
@@ -71,7 +74,9 @@ function dispatch(): array {
     $settings=$contract['defaultSettings'];
     $saved=query("SELECT config FROM crm_settings WHERE id='main'")->fetchColumn();
     if ($saved) $settings=array_replace($settings,json_decode($saved,true,32,JSON_THROW_ON_ERROR));
+    if (($settings['config']['design']['brandName'] ?? '') === 'DOT CRM') $settings['config']['design']['brandName'] = 'SAZA CRM';
     $rights=resolveAccess($actor,$settings);
+    if ($method==='POST' && $path==='/api/invitations') return createInvitation($body);
     return crm();
 }
 try {

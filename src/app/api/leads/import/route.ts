@@ -171,7 +171,7 @@ export async function POST(req: NextRequest) {
           emit({ type: "result", stats });
         } catch (err) {
           const message = err instanceof UserError ? err.message : "پردازش فایل کامل نشد؛ هیچ تغییری از این عملیات ذخیره نشده است.";
-          if (!(err instanceof UserError)) console.error("DOT CRM Excel import failed:", err instanceof Error ? err.name : "error");
+          if (!(err instanceof UserError)) console.error("SAZA CRM Excel import failed:", err instanceof Error ? err.name : "error");
           await logEvent(db, actor, mode === "import" ? "excel.import" : "excel.sync", "پردازش فایل ناموفق بود", { detail: file.name.slice(0, 250), meta: { state: "failed", reason: message } }).catch(() => undefined);
           emit({ type: "error", error: message });
         } finally { if (open) controller.close(); }
