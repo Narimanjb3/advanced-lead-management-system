@@ -21,8 +21,9 @@ files['public_html/.htaccess'] = (base/'public/.htaccess').read_bytes()
 files['public_html/index.php'] = b"<?php\ndeclare(strict_types=1);\nrequire dirname(__DIR__).'/crm-private/public/index.php';\n"
 for item in [base/'public/index.php',base/'config.example.php',base/'src/contract.json',*sorted((base/'src').glob('*.php')),base/'bin/admin.php',base/'bin/issue-reset.php']:
     files['crm-private/'+item.relative_to(base).as_posix()] = item.read_bytes()
-for name in ['DEPLOYMENT.md','ROLLBACK.md','RELEASE-NOTES.md']:
+for name in ['DEPLOYMENT.md','DATABASE-GUIDE.md','ROLLBACK.md','RELEASE-NOTES.md']:
     files[name]=(root/name).read_bytes()
+files['checks/diagnose.sql'] = (base/'checks/diagnose.sql').read_bytes()
 with ZipFile(root/'hosting-package.zip','x',ZIP_DEFLATED) as z:
     for key,data in files.items(): z.writestr(key,data)
     z.writestr('MANIFEST.sha256',''.join(f'{hashlib.sha256(v).hexdigest()}  {k}\n' for k,v in files.items()))
