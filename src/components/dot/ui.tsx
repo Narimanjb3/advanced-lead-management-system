@@ -81,7 +81,7 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
     headers.set("X-CSRF-Token", token);
     init={...init,body:init.body??"{}",headers};
   }
-  const response = await fetch(url, { ...init, cache: "no-store" });
+  const response = await fetch((process.env.NEXT_PUBLIC_CRM_BASE_PATH || "") + url, { ...init, cache: "no-store" });
   if(process.env.NEXT_PUBLIC_PHP==="1" && response.status===401 && !["/api/workspace","/api/auth/login"].includes(url)) location.reload();
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok || body === null) throw new RequestError((body as { error?: string } | null)?.error || "ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.", response.status);

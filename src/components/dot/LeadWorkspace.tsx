@@ -1,11 +1,13 @@
 "use client";
 
-import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarDays, CheckSquare, ChevronDown, CircleAlert, Clock3, Columns3, ContactRound, List, MousePointer2, Phone, PhoneCall, Plus, RefreshCw, Search, SlidersHorizontal, UserRound, UserRoundCheck, X, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarDays, CheckSquare, ChevronDown, CircleAlert, Clock3, Columns3, ContactRound, FileDown, List, MousePointer2, Phone, PhoneCall, Plus, RefreshCw, Search, SlidersHorizontal, UserRound, UserRoundCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { dialPhone, faNumber, formatJalaliDate, toPersianDigits } from "@/lib/jalali";
 import { cleanName, entityLabel, entityTypes, exportColumns, fieldLabel, leadTitle, stageLabel, type Lead, type ListResult, type Session, type Summary, type User } from "@/types/crm";
 import { DateBadge } from "./Dashboard";
-import { Avatar, Badge, Button, Empty, Failure, Heading, IconButton, Loading, Modal, Pager, Stage, json, reason, request, useRemote, type OnToast } from "./ui";
+import { Avatar, Badge, Button, Empty, Failure, Heading, IconButton, Loading, Modal, Pager, Stage, fileDownload, json, reason, request, useRemote, type OnToast } from "./ui";
+import { SavedViews } from "./SavedViews";
+import { FollowupWorkbench } from "./FollowupWorkbench";
 
 type Props = { mode: "leads" | "followups"; initial: URLSearchParams; revision: number; session: Session; team: User[]; summary?: Summary; openLead: (id: string) => void; logCall: (lead: Lead) => void; newLead: () => void; refresh: () => void; toast: OnToast };
 const queues = [
@@ -139,6 +141,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const navTabs = followups ? [["all", "همه پیگیری‌ها"], ...queues.map((item) => [item.value, item.label])] : [["all", "همه پرونده‌ها"], ...(session.rights.assign ? [["unassigned", "بدون مسئول"]] : []), ["won", "قراردادهای موفق"], ["lost", "از دست رفته"], ["archive", "بایگانی"]];
   return <div className="view-stack">
     <Heading title={followups ? "مرکز پیگیری" : "پرونده‌های لید"} subtitle={followups ? "اقدامات برنامه‌ریزی‌شده را پیدا کنید، تماس بگیرید و نتیجه را ثبت کنید." : "جستجو، فیلتر چندگانه، انتخاب گروهی و تکمیل اطلاعات پرونده‌ها."} actions={<>{!followups && session.rights.create && <Button kind="primary" onClick={newLead}><Plus size={18}/> پرونده جدید</Button>}</>}/>
+    {followups && <FollowupWorkbench session={session} team={team} openLead={openLead} toast={toast}/>}
     {followups && <div className="metrics queue-metrics">{queues.map((item) => <button type="button" key={item.value} className={`panel metric${queue === item.value ? " metric-selected" : ""}`} onClick={() => changeQueue(queue === item.value ? "all" : item.value)} aria-pressed={queue === item.value}>
       <span className="metric-head"><span>{item.label}</span><span className={`metric-icon tone-${item.tone}`}><item.icon size={20}/></span></span><strong>{summary ? faNumber(summary[item.key]) : "—"}</strong><span className="metric-foot">{item.subtitle}</span></button>)}</div>}
     <section className="panel records-panel">
@@ -156,6 +159,17 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
         {session.rights.assign && <MultiFilter label="مسئول پیگیری" icon={<UserRound size={15}/>} options={[{ value: "unassigned", label: "بدون مسئول" }, ...assignees.map((u) => ({ value: u.id, label: cleanName(u.name) }))]} values={assigned} onChange={(values) => multi(values, setAssigned)}/>}
         <Button kind="quiet" onClick={reset}><X size={15}/> پاک کردن همه فیلترها</Button>
       </div>}
+      {!followups && <SavedViews query={scopeFilters} session={session} toast={toast} onApply={(qs) => {
+        const p = new URLSearchParams(qs);
+        setSearch(p.get("search") || "");
+        setScope(p.get("scope") || "all");
+        setQueue(p.get("queue") || "all");
+        setStage(p.getAll("stage").flatMap((v) => v.split(",")));
+        setPriority(p.getAll("priority").flatMap((v) => v.split(",")));
+        setEntity(p.getAll("accountType").flatMap((v) => v.split(",")));
+        setAssigned(p.getAll("assignedTo").flatMap((v) => v.split(",")));
+        setPage(1);
+      }}/>}
       <div className="records-meta"><span>{total ? `${faNumber(total)} پرونده در این نما` : "بدون نتیجه"}{!followups && entity.length ? ` · ${entity.map((value) => entityLabel(value)).join("، ")}` : ""}</span>
         <div className="meta-side"><label>تعداد در صفحه <select aria-label="تعداد ردیف در صفحه" className="input compact-input" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>{[12, 25, 50, 100].map((n) => <option key={n} value={n}>{faNumber(n)}</option>)}</select></label></div>
       </div>
@@ -171,6 +185,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
       {!!selected.length && <div className="bulk-bar"><strong>{faNumber(selected.length)} پرونده انتخاب شده</strong><div>
         {!archive && session.rights.assign && <><Button size="small" kind="soft" onClick={() => setBatch({ action: "assign", ids: selected })}><UserRoundCheck size={15}/> تخصیص مسئول</Button><Button size="small" onClick={() => setBatch({ action: "stage", ids: selected })}>تغییر مرحله</Button><Button size="small" onClick={() => setBatch({ action: "priority", ids: selected })}>اولویت</Button><Button size="small" onClick={() => setBatch({ action: "entity", ids: selected })}>نوع شخصیت</Button></>}
         {session.rights.archive && <Button size="small" onClick={() => setBatch({ action: archive ? "restore" : "archive", ids: selected })}>{archive ? <ArchiveRestore size={15}/> : <Archive size={15}/>} {archive ? "بازیابی" : "بایگانی"}</Button>}
+        {session.rights.export && <Button size="small" onClick={() => { void fileDownload(`/api/leads/export?ids=${encodeURIComponent(selected.join(","))}`, "selected-leads.csv").then(() => toast("خروجی CSV رکوردهای انتخاب‌شده آماده شد.")).catch((err) => toast(reason(err), "error")); }}><FileDown size={15}/> خروجی انتخاب‌ها (CSV)</Button>}
       </div></div>}
       {response.error ? <div className="panel-pad"><Failure message={response.error} retry={response.reload}/></div> : !data ? <Loading/> : !rows.length ? <Empty title="پرونده‌ای پیدا نشد" text={search || activeFilters ? "عبارت جستجو یا فیلترها را تغییر دهید." : "در این بخش هنوز پرونده‌ای وجود ندارد."} icon={<ContactRound size={25}/>} action={search || activeFilters ? <Button size="small" onClick={reset}>پاک کردن فیلترها</Button> : undefined}/> : sheet && config.modules.excelSheetView ? <div className="table-scroll xl-sheet"><table className="data-table"><thead><tr>{sheetCols.map((key) => <th key={key}>{fieldLabel(key, config)}</th>)}<th>شناسه یکتا (UUID)</th></tr></thead><tbody>{rows.map((lead) => <tr key={lead.id}>{sheetCols.map((key) => <td key={key} title={lead[key] ?? ""}>{key === "fullName" ? <button type="button" className="text-btn" onClick={() => openLead(lead.id)}>{leadTitle(lead)}</button> : key === "accountType" ? (entityLabel(lead.accountType) || "—") : key === "nextActionDate" ? (lead.nextActionDate ? formatJalaliDate(lead.nextActionDate) : "—") : lead[key] || "—"}</td>)}<td><code dir="ltr" style={{ fontSize: 10.5 }}>{lead.id}</code></td></tr>)}</tbody></table></div> : <>
         <div className="table-scroll desktop-records"><table className="data-table lead-table"><thead><tr>{selectable && <th className="checkbox-cell"><span className="sr-only">انتخاب</span></th>}<th>نام و شرکت</th>{!followups && <th className="contact-column">تلفن همراه</th>}<th>نوع</th><th>مرحله ارتباط</th><th>مسئول پیگیری</th><th>اقدام بعدی</th><th>عملیات</th></tr></thead><tbody>{rows.map((lead, index) => <tr key={lead.id} className={selected.includes(lead.id) ? "row-selected" : ""} onPointerDown={(event) => { if (selectable && (event.target as HTMLElement).closest(".row-icons") === null && (event.target as HTMLElement).tagName !== "INPUT") { setSweep(index); if (!event.shiftKey && !event.ctrlKey && !event.metaKey) setAnchor(index); } }} onPointerEnter={(event) => rowPointer(index, event)} onPointerUp={() => setSweep(null)}>

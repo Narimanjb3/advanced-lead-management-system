@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { leadComments, leads, users } from "@/db/schema";
 import { isUuid } from "@/lib/jalali";
 import { assert, getActor, leadScope, lockedLead, logEvent, pageValues, readBody, rejected, valueText } from "@/lib/server-crm";
-import { roles, type Role } from "@/types/crm";
+import type { Role } from "@/types/crm";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -36,5 +36,3 @@ export async function POST(req: NextRequest, { params }: Context) {
     return Response.json({ data: { ...data, userName: actor.user.name, userRole: actor.user.role as Role }, message: "پیام ثبت شد." }, { status: 201 });
   } catch (err) { return rejected(err); }
 }
-
-export const rolesIndex = roles;

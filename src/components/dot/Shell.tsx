@@ -21,7 +21,7 @@ export function allowed(view: View, session: Session | null) {
   if (view === "import") return !!session?.rights.import;
   if (view === "sync") return !!session?.rights.sync;
   if (view === "export") return !!session?.rights.export;
-  if (view === "reports") return !!session?.rights.reports;
+  if (view === "reports") return !!(session?.rights.reports || session?.rights.personal_reports);
   if (view === "control") return !!session?.rights.manage;
   return true;
 }

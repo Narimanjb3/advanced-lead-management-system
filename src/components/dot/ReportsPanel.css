@@ -1,0 +1,34 @@
+/* Reports panel styles. Uses the existing CSS variables from globals.css (purple palette, radius, RTL). */
+.report-panel { display: grid; gap: 18px; margin-bottom: 22px; }
+.report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+.report-filters small { display: block; margin-top: 4px; color: #77748a; font-size: 12px; }
+.report-quick { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.report-card { padding: 14px 16px; border: 1px solid #eae7f4; border-radius: 14px; background: #fff; display: grid; gap: 6px; }
+.report-card span { color: #77748a; font-size: 13px; }
+.report-card strong { font-size: 22px; color: #25213c; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.report-block { border: 1px solid #eae7f4; border-radius: 14px; padding: 16px; background: #fff; min-width: 0; }
+.report-block h3 { margin: 0; font-size: 15px; color: #25213c; }
+.report-block > small, .report-muted { color: #77748a; font-size: 12px; }
+.report-bars, .report-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.report-bars li { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.report-bars i { height: 8px; border-radius: 99px; background: #f0eafd; overflow: hidden; display: block; }
+.report-bars em { display: block; height: 100%; background: var(--purple, #7248e5); border-radius: 99px; }
+.report-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.report-days { list-style: none; margin: 14px 0 0; padding: 0; height: 120px; display: flex; align-items: flex-end; gap: 3px; }
+.report-days li { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.report-days i { display: block; width: 100%; background: var(--purple, #7248e5); border-radius: 4px 4px 0 0; opacity: .85; }
+.report-table-wrap { display: grid; gap: 10px; }
+.table-scroll { overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.report-table th, .report-table td { padding: 10px 8px; border-bottom: 1px solid #eae7f4; text-align: right; white-space: nowrap; }
+.report-table thead th { color: #77748a; font-weight: 600; }
+.report-definitions { color: #55526a; font-size: 13px; }
+.report-definitions summary { cursor: pointer; color: var(--purple, #7248e5); }
+.report-definitions dl { display: grid; gap: 8px; margin: 12px 0 0; }
+.report-definitions dt { font-weight: 700; color: #25213c; }
+.report-definitions dd { margin: 2px 0 0; }
+.auth-success { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #e9f8ef; color: #17633a; font-size: 14px; }
+.auth-link { display: inline-block; margin-top: 8px; color: var(--purple, #7248e5); font-weight: 700; }
+.recovery-panel { display: grid; gap: 12px; }

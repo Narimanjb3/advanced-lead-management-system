@@ -2,6 +2,17 @@
 function conditions(array $params,bool $registry=false):array {
     $where=[scopeSql()];
     $args=[];
+    // Explicit selected IDs (used by "export selected records"); every ID is validated and scoped by scopeSql().
+    if (!empty($params['ids'])) {
+        $idList = is_array($params['ids']) ? $params['ids'] : explode(',', (string) $params['ids']);
+        $idList = array_values(array_filter(array_map('trim', $idList), 'validId'));
+        if ($idList) {
+            $where[] = 'l.id IN ('.implode(',', array_fill(0, count($idList), '?')).')';
+            array_push($args, ...$idList);
+        } else {
+            $where[] = '0=1';
+        }
+    }
     $scope=$params['scope']??'';
     if (!$registry) $where[]=$scope==='archive'?"l.status='archived'":"l.status!='archived'";
     if ($scope==='unassigned') $where[]='l.assigned_to IS NULL';

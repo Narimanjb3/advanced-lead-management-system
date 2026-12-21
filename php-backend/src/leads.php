@@ -25,6 +25,7 @@ function eventLog(string $kind,?string $id=null,?string $detail=null):array {
     return ['message'=>'تغییرات ثبت شد.'];
 }
 function scopeSql():string {
+    if (function_exists('scopeSqlFor')) return scopeSqlFor('l','assigned_to');
     global $actor,$rights,$db;
     return $rights['reports']?'1':'l.assigned_to='.$db->quote($actor['id']);
 }
@@ -38,7 +39,7 @@ function snake(string $key):string {return strtolower(preg_replace('/[A-Z]/','_$
 function lead(string $id):array {
     $row=query(fieldsSql().scopeSql().' AND l.id=?',[$id])->fetch();
     check((bool)$row,404);
-    return $row;
+    return function_exists('decorateCase') ? decorateCase($row) : $row;
 }
 function tracking():string {
     global $settings;
@@ -71,7 +72,10 @@ function saveLead(array $input,?array $old=null,?string $custom=null,?string $st
     if (array_key_exists('assignedTo',$input) && ($input['assignedTo']?:null)!==$assigned) {
         check($rights['assign'],403);
         $assigned=$input['assignedTo']?:null;
-        if ($assigned) check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$assigned])->fetchColumn());
+        if ($assigned) {
+            check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$assigned])->fetchColumn());
+            if (function_exists('canAssignTo')) check(canAssignTo($assigned),403,'مسئول انتخاب‌شده خارج از محدوده دسترسی شما است.');
+        }
     }
     $stage=$row['contactStage'];
     $state=$status??match($stage){$contract['stages'][5]=>'won',$contract['stages'][6]=>'lost',default=>'active'};

@@ -2,6 +2,10 @@
 
 import { Archive, ArrowLeft, BarChart3, CalendarClock, Check, CircleAlert, Columns3, ContactRound, FileSpreadsheet, Fingerprint, History, LayoutGrid, ListChecks, ListFilter, Palette, Plus, Settings2, ShieldCheck, SquarePen, UserRoundCheck, UserRoundCog, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { ReportsPanel } from "@/components/dot/ReportsPanel";
+import { ManagementReports } from "@/components/dot/ManagementReports";
+import { PersonalActivityWorkspace } from "@/components/dot/PersonalActivityWorkspace";
+import { TeamAccessManager } from "@/components/dot/TeamAccessManager";
 import { displayDate, faNumber } from "@/lib/jalali";
 import { cleanName, roles, stageLabel, type Activity, type Dashboard, type Role, type Session, type Settings, type User, type WorkspaceConfig } from "@/types/crm";
 import { TrendChart } from "./Dashboard";
@@ -51,10 +55,15 @@ function TeamPanel({ team, editable, busy, error, reload, edit, add, filter }: {
 export function ReportsView({ dashboard, session, revision, team, teamLoading, teamError, reloadTeam, openLead, openStage, filterTeam }: { dashboard: Dashboard | null; session: Session; revision: number; team: User[]; teamLoading: boolean; teamError?: string; reloadTeam: () => void; openLead: (id: string) => void; openStage: (stage: string) => void; filterTeam: (id: string) => void }) {
   const stages = dashboard?.stages || [];
   const max = Math.max(1, ...stages.map((stage) => stage.count));
-  return <div className="view-stack"><Heading title="گزارش‌ها و سوابق" subtitle="روند فروش، عملکرد اعضا و سابقه اجرای فرآیندها را بررسی کنید."/>
-    <div className="overview-grid"><TrendChart series={dashboard?.series || []} full/><section className="panel pipeline-panel"><PanelHead title="توزیع مراحل فروش" subtitle="تعداد پرونده‌ها در هر مرحله" icon={<BarChart3 size={19}/>}/><div className="pipeline-list">{stages.length ? stages.map((item, index) => <button type="button" key={item.stage ?? "_"} onClick={() => openStage(item.stage ?? "__empty")}><span><strong>{stageLabel(item.stage)}</strong><small>{faNumber(item.count)}</small></span><i><em style={{ width: `${item.count * 100 / max}%`, opacity: Math.max(.45, 1 - index * .08) }}/></i></button>) : <Empty title="هنوز داده‌ای ثبت نشده است"/>}</div></section></div>
-    <TeamPanel team={team} filter={filterTeam} busy={teamLoading} error={teamError} reload={reloadTeam}/>
-    <ActivityPanel revision={revision} canAdmin={session.rights.manage} openLead={openLead}/>
+  return <div className="view-stack"><Heading title={session.rights.reports ? "گزارش‌ها و سوابق" : "گزارش فردی و فعالیت‌های من"} subtitle={session.rights.reports ? "روند فروش، عملکرد افراد و تیم‌ها، پیگیری‌ها و سابقه اجرای فرآیندها را بررسی کنید." : "ثبت فعالیت روزانه، گزارش فردی و مشاهده شاخص‌های شخصی در محدوده پرونده‌های خود."}/>
+    <ManagementReports session={session} team={team} openLead={openLead}/>
+    <PersonalActivityWorkspace session={session} team={team} openLead={openLead}/>
+    {session.rights.reports && <>
+      <ReportsPanel team={team}/>
+      <div className="overview-grid"><TrendChart series={dashboard?.series || []} full/><section className="panel pipeline-panel"><PanelHead title="توزیع مراحل فروش" subtitle="تعداد پرونده‌ها در هر مرحله" icon={<BarChart3 size={19}/>}/><div className="pipeline-list">{stages.length ? stages.map((item, index) => <button type="button" key={item.stage ?? "_"} onClick={() => openStage(item.stage ?? "__empty")}><span><strong>{stageLabel(item.stage)}</strong><small>{faNumber(item.count)}</small></span><i><em style={{ width: `${item.count * 100 / max}%`, opacity: Math.max(.45, 1 - index * .08) }}/></i></button>) : <Empty title="هنوز داده‌ای ثبت نشده است"/>}</div></section></div>
+      <TeamPanel team={team} filter={filterTeam} busy={teamLoading} error={teamError} reload={reloadTeam}/>
+      <ActivityPanel revision={revision} canAdmin={session.rights.manage} openLead={openLead}/>
+    </>}
   </div>;
 }
 
@@ -153,6 +162,7 @@ export function ControlView({ session, dashboard, team, revision, teamLoading, t
           ].map(({ title, value, icon: Icon, tone, onClick }) => <button type="button" className="panel control-shortcut" key={title} onClick={onClick}><span className={`metric-icon tone-${tone}`}><Icon size={21}/></span><span><strong>{value === undefined ? "—" : faNumber(value)}</strong><small>{title}</small></span><ArrowLeft size={17}/></button>)}
         </div>
         <TeamPanel team={team} editable add={() => setMember("new")} edit={setMember} filter={filterTeam} busy={teamLoading} error={teamError} reload={reloadTeam}/>
+        <TeamAccessManager session={session} team={team} onChanged={refresh} toast={toast}/>
         <div className="work-grid"><section className="panel settings-panel"><PanelHead title="مجوزهای مدیر فروش" subtitle="این مجوزها برای همه اعضای دارای نقش مدیر فروش اعمال می‌شود." icon={<ShieldCheck size={21}/>}/><div className="settings-list">{(["managerCanImport", "managerCanSync", "managerCanExport", "managerCanArchive"] as const).map(row)}</div></section>
         <section className="panel settings-panel"><PanelHead title="قوانین گردش کار" subtitle="کنترل کیفیت ثبت و پیگیری پرونده‌ها" icon={<Settings2 size={20}/>}/><div className="settings-list">{row("requireFollowupDate")}<Hint>کارشناس فروش فقط پرونده‌های تخصیص‌یافته به خودش را می‌بیند. ورود و تغییر نقش در این نسخه آزمایشی است.</Hint></div></section></div>
         <ActivityPanel revision={revision} canAdmin kind="admin" title="تغییرات اعضا و تنظیمات" compact openLead={openLead}/>

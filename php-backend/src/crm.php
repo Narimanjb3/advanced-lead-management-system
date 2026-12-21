@@ -4,14 +4,28 @@ require __DIR__.'/leads.php';
 require __DIR__.'/read.php';
 require __DIR__.'/management.php';
 require __DIR__.'/import.php';
+require __DIR__.'/rbac.php';
+require __DIR__.'/reports.php';
+require __DIR__.'/cases.php';
+require __DIR__.'/activities.php';
+require __DIR__.'/followups.php';
+require __DIR__.'/excel_integrated.php';
 function validId($value):bool {
     return is_string($value) && preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/Di',$value);
 }
 function crm():array {
     global $actor,$settings,$rights,$method,$path,$body;
+    foreach (['rbacDispatch', 'activitiesDispatch', 'followupsDispatch', 'excelIntegratedDispatch', 'caseDispatch'] as $handler) {
+        $handled = $handler($method, $path, $body);
+        if ($handled !== null) return $handled;
+    }
     switch ($method.' '.$path) {
         case 'GET /api/workspace': return ['user'=>$actor,'settings'=>$settings,'rights'=>$rights,'profiles'=>[$actor]];
         case 'GET /api/stats': return dashboard();
+        case 'GET /api/auth/me': return ['user'=>$actor,'rights'=>$rights];
+        case 'GET /api/reports': return reportSummary();
+        case 'GET /api/reports/personal': return personalReportSummary();
+        case 'GET /api/reports/management': return managementReportSummary();
         case 'GET /api/leads': return records(false,false);
         case 'GET /api/leads/export': return records(true,false);
         case 'POST /api/leads/import': return importRows();
@@ -21,6 +35,8 @@ function crm():array {
             $custom=trim($body['id']??'');
             check($custom==='' || (validId($custom) && $settings['config']['excel']['allowCustomUuidOnCreate']));
             $id=saveLead($body,null,$custom===''?null:strtolower($custom));
+            saveCaseExtras($id,$body);
+            touchActivity($id);
             return eventLog('lead.create',$id)+['data'=>lead($id)];
     }
     if (!preg_match('~^/api/leads/([^/]+)(/comments|/followup)?$~D',$path,$matches)) return management();
@@ -40,12 +56,17 @@ function crm():array {
     if ($method==='DELETE' && !$suffix) {
         check($rights['archive'],403);
         saveLead([],$data,null,'archived');
+        $archivedAfter=lead($id);
+        recordLeadHistory($data,$archivedAfter,$actor['id']);
         return eventLog('lead.archive',$id);
     }
     if ($method==='PUT' && !$suffix) {
         check(($body['version']??null)===$data['updatedAt'],409,'پرونده تغییر کرده است؛ دوباره باز کنید.');
         saveLead($body,$data);
-        return eventLog('lead.edit',$id)+['data'=>lead($id)];
+        saveCaseExtras($id,$body);
+        $editedAfter=lead($id);
+        recordLeadHistory($data,$editedAfter,$actor['id']);
+        return eventLog('lead.edit',$id)+['data'=>$editedAfter];
     }
     check($method==='POST',405);
     if ($suffix==='/comments') {
@@ -54,6 +75,7 @@ function crm():array {
         check($text!=='' && mb_strlen($text)<=8000);
         if ($report!==null) check((bool)query('SELECT 1 FROM followup_logs WHERE id=? AND lead_id=?',[$report,$id])->fetchColumn());
         query('INSERT INTO lead_comments(id,lead_id,user_id,report_id,body) VALUES(?,?,?,?,?)',[uuid(),$id,$actor['id'],$report,$text]);
+        touchActivity($id);
         return eventLog('lead.comment',$id);
     }
     check($suffix==='/followup',404);
@@ -65,7 +87,9 @@ function crm():array {
     check(!$settings['requireFollowupDate'] || !empty($changes['nextActionDate']));
     saveLead($changes,$data);
     $after=lead($id);
+    recordLeadHistory($data,$after,$actor['id']);
     query('INSERT INTO followup_logs(id,lead_id,user_id,call_outcome,stage_at_time,notes,next_action,next_action_date) VALUES(?,?,?,?,?,?,?,?)',[$request,$id,$actor['id'],$body['callOutcome'],$after['contactStage'],$body['notes']??null,$after['nextAction'],$after['nextActionDate']]);
+    touchActivity($id);
     return eventLog('report.create',$id);
 }
 function batch():array {

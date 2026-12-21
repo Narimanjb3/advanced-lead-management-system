@@ -7,6 +7,7 @@ import { cleanName, columns, entityField, entityTypes, fieldLabel, leadTitle, ro
 import { DateBadge } from "./Dashboard";
 import JalaliPicker from "./JalaliPicker";
 import { Avatar, Badge, Button, Empty, Failure, Hint, IconButton, Loading, Modal, Stage, json, reason, request, useRemote, type OnToast } from "./ui";
+import { CaseExtras, useUnsavedGuard } from "./CaseExtras";
 
 const groups = [
   { title: "اطلاعات تماس", icon: ContactRound, keys: ["trackingCode", "fullName", "mobilePhone", "position", "companyName", "companyAddress", "landlinePhone", "leadSource", "province", "city"] },
@@ -95,7 +96,7 @@ export function Dossier({ id, session, revision, close, edit, follow, toast, sav
           </div>
           {session.rights.archive && !confirm && <Button size="small" onClick={() => setConfirm(true)}>{archived ? <ArchiveRestore size={16}/> : <Archive size={16}/>} {archived ? "بازیابی" : "بایگانی پرونده"}</Button>}
         </div>
-      </> : <div className="timeline">{history.length ? history.map((report) => <article key={report.id}><span className="timeline-icon tone-violet"><PhoneCall size={15}/></span><div><header><strong>{report.callOutcome}</strong><time>{displayDate(report.createdAt)}</time></header><small>{cleanName(report.userName) || "کارشناس"}{report.stageAtTime ? ` · ${stageLabel(report.stageAtTime)}` : ""}</small>{report.notes && <p>{report.notes}</p>}{(report.nextAction || report.nextActionDate) && <div className="timeline-next"><CalendarClock size={15}/> {report.nextAction || "موعد بعدی"}<span>{formatJalaliDate(report.nextActionDate)}</span></div>}{showComments && <ReportComments leadId={id} reportId={report.id} revision={revision} />}</div></article>) : <Empty title="گزارشی ثبت نشده است" text="با ثبت اولین پیگیری، سابقه این پرونده آغاز می‌شود." icon={<ClipboardList size={24}/>}/>} {more && <Button onClick={loadHistory} disabled={pending}>مشاهده گزارش‌های قدیمی‌تر</Button>}</div>}
+      </> : <><div className="timeline">{history.length ? history.map((report) => <article key={report.id}><span className="timeline-icon tone-violet"><PhoneCall size={15}/></span><div><header><strong>{report.callOutcome}</strong><time>{displayDate(report.createdAt)}</time></header><small>{cleanName(report.userName) || "کارشناس"}{report.stageAtTime ? ` · ${stageLabel(report.stageAtTime)}` : ""}</small>{report.notes && <p>{report.notes}</p>}{(report.nextAction || report.nextActionDate) && <div className="timeline-next"><CalendarClock size={15}/> {report.nextAction || "موعد بعدی"}<span>{formatJalaliDate(report.nextActionDate)}</span></div>}{showComments && <ReportComments leadId={id} reportId={report.id} revision={revision} />}</div></article>) : <Empty title="گزارشی ثبت نشده است" text="با ثبت اولین پیگیری، سابقه این پرونده آغاز می‌شود." icon={<ClipboardList size={24}/>}/>} {more && <Button onClick={loadHistory} disabled={pending}>مشاهده گزارش‌های قدیمی‌تر</Button>}</div><CaseExtras lead={lead} session={session} revision={revision} onChanged={saved} toast={toast}/></>}
     </div>}
   </Modal>;
 }
@@ -106,6 +107,9 @@ export function LeadForm({ lead, session, team, close, done }: { lead?: Lead; se
   const requiredSet = new Set(config.columns.required);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Partial<Record<Field | "assignedTo" | "accountType" | "id", string>>>({});
+  const formDirty = Object.keys(draft).length > 0;
+  useUnsavedGuard(formDirty);
+  const requestClose = () => { if (formDirty && !window.confirm("تغییرات ذخیره‌نشده از بین می‌روند. از فرم خارج می‌شوید؟")) return; close(); };
   const [busy, setBusy] = useState(false);
   const [entityTouched, setEntityTouched] = useState(false);
   const [error, setError] = useState("");
@@ -144,7 +148,7 @@ export function LeadForm({ lead, session, team, close, done }: { lead?: Lead; se
     return null;
   };
 
-  return <Modal title={lead ? "ویرایش پرونده" : "ثبت پرونده جدید"} subtitle={lead ? leadTitle(lead) : "هر بخش را اکنون یا بعداً تکمیل کنید."} icon={lead ? <SquarePen size={21}/> : <Plus size={23}/>} onClose={close} wide busy={busy} footer={<><Button onClick={close} disabled={busy}>انصراف</Button>{step < 2 && <Button kind="soft" onClick={() => setStep(step + 1)} disabled={busy}>بخش بعدی <ArrowLeft size={15}/></Button>}<Button type="submit" form="lead-entry" kind="primary" disabled={busy}><Check size={17}/>{busy ? "در حال ذخیره…" : lead ? "ذخیره تغییرات" : "ثبت پرونده"}</Button></>}>
+  return <Modal title={lead ? "ویرایش پرونده" : "ثبت پرونده جدید"} subtitle={lead ? leadTitle(lead) : "هر بخش را اکنون یا بعداً تکمیل کنید."} icon={lead ? <SquarePen size={21}/> : <Plus size={23}/>} onClose={requestClose} wide busy={busy} footer={<><Button onClick={requestClose} disabled={busy}>انصراف</Button>{step < 2 && <Button kind="soft" onClick={() => setStep(step + 1)} disabled={busy}>بخش بعدی <ArrowLeft size={15}/></Button>}<Button type="submit" form="lead-entry" kind="primary" disabled={busy}><Check size={17}/>{busy ? "در حال ذخیره…" : lead ? "ذخیره تغییرات" : "ثبت پرونده"}</Button></>}>
     <form id="lead-entry" onSubmit={save} className="dialog-stack">
       {error && <Failure message={error}/>}
       <div className="step-strip" aria-label="بخش‌های پرونده">{groups.map((group, i) => <button type="button" key={group.title} className={i === step ? "step-active" : ""} aria-pressed={i === step} onClick={() => setStep(i)}><group.icon size={17}/><span>{group.title}</span></button>)}</div>

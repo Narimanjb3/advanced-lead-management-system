@@ -11,7 +11,7 @@ const labels: Record<Action, [EventKind, string]> = {
   assign: ["lead.assign", "تخصیص پرونده‌ها"], archive: ["lead.archive", "بایگانی پرونده‌ها"], restore: ["lead.restore", "بازیابی پرونده‌ها"],
   stage: ["lead.stage", "تغییر مرحله پرونده‌ها"], priority: ["lead.edit", "تغییر اولویت پرونده‌ها"], entity: ["lead.edit", "تغییر نوع شخصیت پرونده‌ها"],
 };
-export const maxBulk = 5000;
+const maxBulk = 5000;
 
 export async function POST(req: NextRequest) {
   try {

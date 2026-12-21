@@ -14,9 +14,11 @@ export const idLabel = "شناسه پرونده";
 export const allFieldLabels = new Map<string, string>([...exportColumns, [idLabel, idLabel] as const]);
 
 export type Field = typeof columns[number][0];
-export type Lead = Record<Exclude<Field, "fullName">, string | null> & { accountType: string | null; id: string; fullName: string; assignedTo: string | null; status: string; createdAt: string; updatedAt: string; assigneeName?: string | null };
-export type Role = "ceo" | "sales_manager" | "sales_rep";
-export type User = { id: string; name: string; email: string; phone: string | null; role: Role; status: string | null; avatar?: string | null; assignedCount?: number; loggedCount?: number; overdueCount?: number };
+export type Lead = Record<Exclude<Field, "fullName">, string | null> & { accountType: string | null; id: string; fullName: string; assignedTo: string | null; status: string; createdAt: string; updatedAt: string; assigneeName?: string | null; tags?: string[] | string | null; customFields?: Record<string, string> | null; lastActivityAt?: string | null };
+export type BuiltInRole = "system_admin" | "general_manager" | "ceo" | "sales_manager" | "sales_rep";
+export type Role = BuiltInRole | (string & {});
+export type DataScope = "self" | "team" | "unit" | "all";
+export type User = { id: string; name: string; email: string; phone: string | null; role: Role; status: string | null; avatar?: string | null; assignedCount?: number; loggedCount?: number; overdueCount?: number; teamId?: string | null; teamName?: string | null; managerId?: string | null; managerName?: string | null; roleScope?: DataScope | null; dataScope?: DataScope };
 export type Report = { id: string; callOutcome: string; stageAtTime: string | null; notes: string | null; nextAction: string | null; nextActionDate: string | null; createdAt: string; userName: string | null };
 export type Comment = { id: string; leadId: string; reportId: string | null; body: string; createdAt: string; userName: string | null; userRole: Role | null };
 
@@ -84,7 +86,7 @@ export type Settings = {
   config: WorkspaceConfig;
 };
 
-export type Capabilities = { assign: boolean; create: boolean; archive: boolean; import: boolean; sync: boolean; export: boolean; reports: boolean; manage: boolean };
+export type Capabilities = { assign: boolean; create: boolean; archive: boolean; import: boolean; sync: boolean; export: boolean; reports: boolean; manage: boolean; users?: boolean; roles?: boolean; teams?: boolean; audit?: boolean; personal_reports?: boolean; activities?: boolean; followups?: boolean };
 export type EventKind = "lead.create" | "lead.edit" | "lead.assign" | "lead.archive" | "lead.restore" | "lead.stage" | "lead.comment" | "report.create" | "excel.import" | "excel.sync" | "excel.export" | "team.create" | "team.edit" | "settings.edit";
 export type Activity = { id: string; kind: EventKind; label: string; detail: string | null; actorName: string | null; leadId: string | null; createdAt: string; meta: Record<string, unknown> | null };
 export type Summary = { total: number; today: number; overdue: number; upcoming: number; undated: number; unassigned: number; won: number; lost: number; archived: number; reports: number; todayDate: string };
@@ -123,7 +125,8 @@ export type UuidOverview = {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 };
 
-export const roles: Record<Role, string> = { ceo: "مدیرعامل", sales_manager: "مدیر فروش", sales_rep: "کارشناس فروش" };
+export const roles: Record<string, string> = { system_admin: "مدیر سیستم", general_manager: "مدیر کل", ceo: "مدیرعامل", sales_manager: "مدیر فروش", sales_rep: "کارشناس فروش" };
+export const roleLabel = (role?: string | null) => (role ? roles[role] ?? role : "—");
 export const stages = ["تماس اولیه", "نیازسنجی شده", "صدور پیش‌فاکتور", "مذاکره و چانه‌زنی", "جلسه حضوری", "تایید نهایی و عقد قرارداد", "از دست رفته"];
 export const priorities = ["فوری", "بالا", "متوسط", "پایین"];
 export const outcomes = ["پاسخ داد و مذاکره شد", "عدم پاسخ", "خط اشغال بود", "ارسال پیام یا کاتالوگ", "جلسه هماهنگ شد", "پیش‌فاکتور ارسال شد", "عقد قرارداد", "عدم تمایل به همکاری"];
@@ -224,10 +227,17 @@ export const themePalettes: Record<ThemePreset, { label: string; purple: string;
 export const stageForOutcome: Record<string, string> = { "جلسه هماهنگ شد": stages[4], "پیش‌فاکتور ارسال شد": stages[2], "عقد قرارداد": stages[5], "عدم تمایل به همکاری": stages[6] };
 export const closeStages = stages.slice(-2);
 export const stageLabel = (stage: string | null | undefined) => ({ "تایید نهایی و عقد قرارداد": "عقد قرارداد", "مذاکره و چانه‌زنی": "در حال مذاکره", "نیازسنجی شده": "نیازسنجی", "صدور پیش‌فاکتور": "پیش‌فاکتور", "ارسال نمونه / پیش‌فاکتور": "ارسال نمونه" }[stage ?? ""] ?? stage) || "ثبت نشده";
-export const roleRights = (role: Role, s: Settings): Capabilities => ({
-  assign: role !== "sales_rep", create: role !== "sales_rep", archive: role === "ceo" || (role === "sales_manager" && s.managerCanArchive),
-  import: role === "ceo" || (role === "sales_manager" && s.managerCanImport), sync: role === "ceo" || (role === "sales_manager" && s.managerCanSync), export: role === "ceo" || (role === "sales_manager" && s.managerCanExport), reports: role !== "sales_rep", manage: role === "ceo",
-});
+export const roleRights = (role: Role, s: Settings): Capabilities => {
+  const isSys = role === "ceo" || role === "system_admin";
+  const isGm = role === "general_manager";
+  const isMgr = role === "sales_manager";
+  return {
+    assign: isSys || isGm || isMgr, create: isSys || isGm || isMgr, archive: isSys || isGm || (isMgr && s.managerCanArchive),
+    import: isSys || isGm || (isMgr && s.managerCanImport), sync: isSys || isGm || (isMgr && s.managerCanSync), export: isSys || isGm || (isMgr && s.managerCanExport),
+    reports: isSys || isGm || isMgr, manage: isSys, users: isSys, roles: isSys, teams: isSys || isGm, audit: isSys || isGm,
+    personal_reports: true, activities: true, followups: true,
+  };
+};
 export const leadTitle = (lead: { fullName: string; companyName?: string | null }) => lead.fullName || lead.companyName || "پرونده بدون نام";
 export const cleanName = (name?: string | null) => (name ?? "").replace(/^مهندس\s+/, "").replace(/\s*\([^)]*\)\s*$/, "");
 export const entityLabel = (value?: string | null) => value === entityTypes[1] ? "حقوقی" : value === entityTypes[0] ? "حقیقی" : null;

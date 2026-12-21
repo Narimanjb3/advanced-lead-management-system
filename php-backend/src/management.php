@@ -3,15 +3,18 @@ function management():array {
     global $method,$path,$settings,$rights,$body,$actor,$contract;
     if ($method==='GET' && $path==='/api/users') {
         check($rights['reports'],403);
-        return ['data'=>query("SELECT id,name,email,phone,role,status,avatar,
+        $uWhere = ($actor['dataScope'] ?? 'all') === 'all' ? '1' : userIdsSqlCondition('u.id', $actor['scopeUserIds'] ?? [$actor['id']]);
+        $extraSelect = rbacReady() ? ',u.team_id teamId,t.name teamName,u.manager_id managerId,m.name managerName,u.role_scope roleScope' : '';
+        $extraJoin = rbacReady() ? ' LEFT JOIN teams t ON t.id=u.team_id LEFT JOIN users m ON m.id=u.manager_id' : '';
+        return ['data'=>query("SELECT u.id,u.name,u.email,u.phone,u.role,u.status,u.avatar{$extraSelect},
             (SELECT COUNT(*) FROM leads WHERE assigned_to=u.id AND status='active') assignedCount,
             (SELECT COUNT(*) FROM leads WHERE assigned_to=u.id AND status='active' AND next_action_date<?) overdueCount,
-            (SELECT COUNT(*) FROM followup_logs WHERE user_id=u.id) loggedCount FROM users u ORDER BY name",[today()])->fetchAll()];
+            (SELECT COUNT(*) FROM followup_logs WHERE user_id=u.id) loggedCount FROM users u{$extraJoin} WHERE {$uWhere} ORDER BY u.name",[today()])->fetchAll()];
     }
     if ($method==='GET' && $path==='/api/activity') {
         check($rights['reports'],403);
         $args=empty($_GET['kind'])?[]:[$_GET['kind']];
-        $from=' FROM crm_activity a LEFT JOIN users u ON u.id=a.actor_id'.($args?' WHERE a.kind=?':'');
+        $from=' FROM crm_activity a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN leads l ON l.id=a.lead_id WHERE '.scopeSqlFor('a','actor_id').' AND (a.lead_id IS NULL OR '.scopeSqlFor('l').')'.($args?' AND a.kind=?':'');
         [$pagination,$limit]=paging(query('SELECT COUNT(*)'.$from,$args)->fetchColumn());
         $data=query("SELECT a.id,a.kind,a.label,a.detail,u.name actorName,a.lead_id leadId,a.meta,CONCAT(REPLACE(a.created_at,' ','T'),'Z') createdAt".$from.' ORDER BY a.created_at DESC,a.id DESC'.$limit,$args)->fetchAll();
         return compact('data','pagination');
@@ -54,13 +57,40 @@ function management():array {
         $name=trim($body['name']);
         $status=$body['status'];
         $role=$body['role'];
-        check(filter_var($email,FILTER_VALIDATE_EMAIL)!==false && $name!=='' && in_array($role,['ceo','sales_rep','sales_manager'],true) && in_array($status,['active','inactive'],true));
-        check($id!==$actor['id'] || ($status==='active' && $role==='ceo'));
-        if (!$new) check((bool)query('SELECT id FROM users WHERE id=?',[$id])->fetchColumn(),404);
+        check(filter_var($email,FILTER_VALIDATE_EMAIL)!==false && $name!=='' && validRoleKey($role) && in_array($status,['active','inactive'],true));
+        check($id!==$actor['id'] || ($status==='active' && in_array($role,['ceo','system_admin'],true)));
+        $before = $new ? null : query('SELECT id,name,email,role,status,phone FROM users WHERE id=?',[$id])->fetch();
+        if (!$new) check((bool)$before,404);
         query(($new?'INSERT INTO users SET ':'UPDATE users SET ').'name=?,email=?,role=?,status=?,phone=?'.($new?',id=?':' WHERE id=?'),[$name,$email,$role,$status,$body['phone']??null,$id]);
+        if (rbacReady()) {
+            $teamId = array_key_exists('teamId',$body) ? (($body['teamId']?:null)) : null;
+            $managerId = array_key_exists('managerId',$body) ? (($body['managerId']?:null)) : null;
+            $roleScope = array_key_exists('roleScope',$body) ? (($body['roleScope']?:null)) : null;
+            if (array_key_exists('teamId',$body)) {
+                if ($teamId!==null) { check(is_string($teamId) && validId($teamId),400); check((bool)query('SELECT 1 FROM teams WHERE id=?',[$teamId])->fetchColumn(),400,'تیم یافت نشد.'); }
+                query('UPDATE users SET team_id=? WHERE id=?',[$teamId,$id]);
+            }
+            if (array_key_exists('managerId',$body)) {
+                if ($managerId!==null) { check(is_string($managerId) && validId($managerId) && $managerId!==$id,400); check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$managerId])->fetchColumn(),400,'مدیر مستقیم فعال نیست.'); }
+                query('UPDATE users SET manager_id=? WHERE id=?',[$managerId,$id]);
+            }
+            if (array_key_exists('roleScope',$body)) {
+                if ($roleScope!==null) check(in_array($roleScope,['self','team','unit','all'],true),400,'محدوده دسترسی نامعتبر است.');
+                query('UPDATE users SET role_scope=? WHERE id=?',[$roleScope,$id]);
+            }
+        }
         if ($id!==$actor['id']) query('DELETE FROM auth_sessions WHERE user_id=?',[$id]);
-        if ($status==='inactive') query("UPDATE leads SET assigned_to=NULL,updated_at=NOW(3) WHERE assigned_to=?",[$id]);
+        if ($status==='inactive') {
+            $transferTo = isset($body['transferTo']) && is_string($body['transferTo']) && $body['transferTo']!=='' ? $body['transferTo'] : null;
+            if ($transferTo!==null) {
+                check(validId($transferTo) && $transferTo!==$id,400);
+                check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$transferTo])->fetchColumn(),400,'کاربر مقصد انتقال فعال نیست.');
+            }
+            query('UPDATE leads SET assigned_to=?,updated_at=NOW(3) WHERE assigned_to=?',[$transferTo,$id]);
+            if (caseTableReady('followups')) query("UPDATE followups SET owner_id=?,updated_at=NOW(3) WHERE owner_id=? AND status='scheduled'",[$transferTo,$id]);
+        }
         if (isset($body['password'])) credentials($id,$body['password']);
+        logAccessAudit($id, $new ? 'user.create' : 'user.edit', $before, ['name'=>$name,'email'=>$email,'role'=>$role,'status'=>$status,'teamId'=>$body['teamId']??null,'managerId'=>$body['managerId']??null,'roleScope'=>$body['roleScope']??null], isset($body['reason']) ? (string)$body['reason'] : null);
         return eventLog($new?'team.create':'team.edit');
     }
     check($path==='/api/uuids',404);

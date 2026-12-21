@@ -3,6 +3,7 @@
 import { ArrowLeft, Bell, CalendarClock, CheckCircle2, CircleHelp, ContactRound, Eye, EyeOff, FileUp, LockKeyhole, LogIn, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Shell, { allowed, views, type View } from "@/components/dot/Shell";
+import { ForgotPasswordPanel } from "@/components/dot/AuthRecovery";
 import DashboardView from "@/components/dot/Dashboard";
 import LeadWorkspace from "@/components/dot/LeadWorkspace";
 import { Dossier, FollowupDialog, LeadForm } from "@/components/dot/LeadDialogs";
@@ -162,7 +163,7 @@ function SignIn() {
         {error && <div className="auth-error" role="alert">{error}</div>}
         <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال ورود…" : "ورود به حساب"}</Button>
       </form>
-      <div className="auth-help"><strong>حساب کاربری ندارید؟</strong><p>برای ایجاد حساب یا بازیابی دسترسی با مدیر فضای کاری تماس بگیرید.</p></div>
+      <ForgotPasswordPanel/><p className="auth-note">حساب کاربری ندارید؟ برای ایجاد حساب با مدیر فضای کاری تماس بگیرید.</p>
     </section>
   </main>;
 }

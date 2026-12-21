@@ -6,6 +6,8 @@ import { faNumber } from "@/lib/jalali";
 import { cleanName, columns, entityField, entityTypes, type ExcelPreview, type ImportIssue, type ImportMode, type ImportResult, type User } from "@/types/crm";
 import { ActivityPanel } from "./Management";
 import { Badge, Button, Empty, Failure, Heading, Hint, IconButton, PanelHead, fileDownload, reason, request, saveBlob, useRemote, type OnToast } from "./ui";
+import { sampleWorkbookBlob } from "@/lib/excel-template";
+import { IntegratedExcelStudio } from "@/components/dot/IntegratedExcelStudio";
 
 const copy = {
   import: { title: "ورود اکسل", subtitle: "سرنخ‌های جدید را از فایل به بانک پرونده‌ها اضافه کنید.", run: "ثبت پرونده‌های جدید", done: "نتیجه ورود اکسل", icon: FileUp, how: "پرونده‌های موجود بدون تغییر می‌مانند. سطر دارای اطلاعات ناقص هم پرونده می‌گیرد و بعداً قابل تکمیل است." },
@@ -92,12 +94,14 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
     } catch (err) { setError(reason(err)); refresh(); } finally { setBusy(false); }
   };
   const template = async () => { try { await fileDownload("/api/leads/export?template=true", "dot-crm-template.xlsx"); } catch (err) { toast(reason(err), "error"); } };
+  const sample = () => { try { saveBlob(sampleWorkbookBlob(), "dot-crm-sample-with-guide.xlsx"); toast("قالب نمونه با دو ردیف داده ساختگی و راهنما دانلود شد."); } catch (err) { toast(reason(err), "error"); } };
   const issueDownload = () => {
     const labels: Record<ImportIssue["category"], string> = { invalid: "مقدار نامعتبر", duplicate: "پرونده تکراری", conflict: "تطبیق مبهم", archived: "پرونده بایگانی‌شده", missing: "پرونده منطبق نبود", empty: "ردیف بی‌محتوا" };
     const source = "\ufeffردیف,دسته,دلیل,ستون\r\n" + (result?.issues || []).map(({ row, reason, category, field }) => `${row},"${labels[category]}","${reason.replaceAll('"', '""')}","${field ?? ""}"`).join("\r\n");
     saveBlob(new Blob([source], { type: "text/csv;charset=utf-8" }), "dot-crm-row-review.csv");
   };
-  return <div className="view-stack"><Heading title={t.title} subtitle={t.subtitle} actions={<Button onClick={template}><Download size={17}/> دریافت قالب استاندارد</Button>}/>
+  return <div className="view-stack"><Heading title={t.title} subtitle={t.subtitle} actions={<><Button onClick={sample}><FileSpreadsheet size={17}/> قالب نمونه + راهنما</Button><Button kind="primary" onClick={template}><Download size={17}/> دریافت قالب استاندارد</Button></>}/>
+    <IntegratedExcelStudio refresh={refresh} toast={toast}/>
     <div className="work-grid data-grid">
       <section className="panel data-panel"><PanelHead title={stage === 2 ? t.done : "پردازش فایل"} subtitle="بررسی و ثبت با امکان مشاهده نتیجه هر مرحله" icon={<t.icon size={20}/>}/>
         <div className="data-content dialog-stack"><div className="step-strip report-steps">{["انتخاب فایل", "بررسی و تطبیق", "نتیجه عملیات"].map((step, i) => <span key={step} className={i === stage ? "step-active" : i < stage ? "step-done" : ""}><i>{i < stage ? <Check size={13}/> : faNumber(i + 1)}</i>{step}</span>)}</div>

@@ -16,8 +16,8 @@ $config = [
     'host' => '127.0.0.1',
     'port' => $port,
     'database' => 'crm_check',
-    'username' => 'root',
-    'password' => 'local_test_only',
+    'username' => getenv('SAZACRM_TEST_DB_USER'),
+    'password' => getenv('SAZACRM_TEST_DB_PASSWORD'),
 ];
 $connection = Database::connect($config);
 

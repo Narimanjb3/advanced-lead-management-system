@@ -8,3 +8,9 @@ out/
 npm-debug.log*
 coverage/
 php-backend/config.local.php
+php-backend/storage/
+*.zip
+*.log
+*.sql.gz
+*.pem
+*.key
