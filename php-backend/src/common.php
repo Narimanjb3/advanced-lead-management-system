@@ -20,9 +20,26 @@ function uuid(): string {
     $hex[16]=dechex(8 | (hexdec($hex[16]) & 3));
     return vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split($hex,4));
 }
+function appConfig(): array {
+    static $loaded = null;
+    if ($loaded !== null) return $loaded;
+    $override = getenv('SAZACRM_CONFIG_PATH');
+    $current = dirname(__DIR__).'/config.local.php';
+    $legacy = dirname(__DIR__, 2).'/config.local.php';
+    $path = $override !== false && $override !== '' ? $override : (file_exists($current) ? $current : $legacy);
+    if (!is_file($path) || !is_readable($path)) {
+        error_log('CRM private configuration is missing or unreadable.');
+        throw new ApiFailure('تنظیمات خصوصی سامانه در دسترس نیست.',503);
+    }
+    $config = require $path;
+    if (!is_array($config)) {
+        error_log('CRM private configuration must return an array.');
+        throw new ApiFailure('تنظیمات خصوصی سامانه معتبر نیست.',503);
+    }
+    return $loaded = $config;
+}
 function connection(): PDO {
-    $path=getenv('SAZACRM_CONFIG_PATH') ?: __DIR__.'/../config.local.php';
-    return SazaCrm\Database::connect(require $path);
+    return SazaCrm\Database::connect(appConfig());
 }
 function credentials(string $id, string $password): void {
     check(strlen($password)>=14 && strlen($password)<=72 && !str_contains($password,chr(0)));

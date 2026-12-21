@@ -8,12 +8,6 @@ declare(strict_types=1);
 
 const RESET_TTL_MINUTES = 30;
 
-function appConfig(): array {
-    $path = getenv('SAZACRM_CONFIG_PATH') ?: __DIR__.'/../config.local.php';
-    $config = require $path;
-    return is_array($config) ? $config : [];
-}
-
 function rateLimit(string $key, int $max, int $minutes = 10): void {
     $bucket = hash('sha256', 'recovery:'.$key, true);
     query(
