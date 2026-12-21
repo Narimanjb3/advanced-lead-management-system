@@ -37,7 +37,7 @@ function conditions(array $params,bool $registry=false):array {
     if ($queue=$params['queue']??'') {
         $where[]="l.status='active'";
         if ($queue==='none') $where[]='l.next_action_date IS NULL';
-        else {
+        elseif ($queue!=='all') {
             $op=match($queue){'today'=>'=','overdue'=>'<','upcoming'=>'>',default=>throw new ApiFailure('صف نامعتبر',400)};
             $where[]="l.next_action_date $op ?";
             $args[]=today();
@@ -81,13 +81,14 @@ function dashboard():array {
         COUNT(IF(status='active' AND next_action_date<?,1,NULL)) overdue,
         COUNT(IF(status='active' AND next_action_date>?,1,NULL)) upcoming,
         COUNT(IF(status='active' AND next_action_date IS NULL,1,NULL)) undated FROM leads l WHERE $scope",[$date,$date,$date])->fetch();
+    $summary=array_map('intval',$summary);
     $logs=" FROM followup_logs f JOIN leads l ON l.id=f.lead_id WHERE $scope";
-    $summary['reports']=query('SELECT COUNT(*)'.$logs)->fetchColumn();
+    $summary['reports']=(int)query('SELECT COUNT(*)'.$logs)->fetchColumn();
     $counts=query('SELECT DATE(f.created_at+INTERVAL 210 MINUTE) day,COUNT(*)'.$logs.' AND f.created_at>NOW()-INTERVAL 31 DAY GROUP BY day')->fetchAll(PDO::FETCH_KEY_PAIR);
     $series=[];
     for ($i=29;$i>=0;$i--) {
         $day=gmdate('Y-m-d',time()+12600-86400*$i);
-        $series[]=['day'=>$day,'count'=>$counts[$day]??0];
+        $series[]=['day'=>$day,'count'=>(int)($counts[$day]??0)];
     }
     $summary['todayDate']=$day;
     $stages=query("SELECT contact_stage stage,COUNT(*) count FROM leads l WHERE $scope AND status!='archived' GROUP BY contact_stage")->fetchAll();

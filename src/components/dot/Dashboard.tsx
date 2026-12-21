@@ -74,7 +74,7 @@ export default function DashboardView({ dashboard, error, retry, session, newLea
     { title: "کل پرونده‌ها", value: s?.total, caption: "سرنخ‌های ثبت‌شده", tone: "violet", icon: ContactRound, run: () => leadList() },
     { title: "پیگیری‌های امروز", value: s?.today, caption: "در صف اقدام امروز", tone: "blue", icon: CalendarCheck, run: () => dueList("today") },
     { title: "پیگیری‌های معوق", value: s?.overdue, caption: "گذشته از تاریخ اقدام", tone: "orange", icon: Clock3, run: () => dueList("overdue") },
-    { title: "قراردادهای موفق", value: s?.won, caption: s?.total ? `${faNumber(Math.round(s.won * 100 / s.total))}٪ نرخ تبدیل پرونده‌ها` : "پرونده‌های به نتیجه رسیده", tone: "green", icon: CircleCheck, run: () => leadList("won") },
+    { title: "قراردادهای موفق", value: s?.won, caption: Number(s?.total) > 0 && Number.isFinite(Number(s?.won)) ? `${faNumber(Math.round(Number(s?.won) * 100 / Number(s?.total)))}٪ نرخ تبدیل پرونده‌ها` : "پرونده‌های به نتیجه رسیده", tone: "green", icon: CircleCheck, run: () => leadList("won") },
   ];
   return <div className="view-stack dashboard-view">
     <Heading title="داشبورد فروش" subtitle="در یک نگاه از وضعیت سرنخ‌ها و پیگیری‌های تیم باخبر شوید." actions={<><span className="date-chip"><CalendarDays size={17}/>{s ? fullToday(s.todayDate) : "تاریخ امروز"}</span>{session?.rights.create && <Button kind="primary" onClick={newLead}><Plus size={18}/> پرونده جدید</Button>}</>}/>

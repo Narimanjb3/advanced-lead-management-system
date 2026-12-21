@@ -1,10 +1,12 @@
 /* Stage 4 modular RTL panels — aligned with existing DOT CRM purple palette and card geometry */
-.s4-panel { display: grid; gap: 16px; margin-bottom: 20px; }
+.s4-panel { display: grid; gap: 16px; padding: 0 19px 19px; }
+.s4-panel > .panel-head { margin-inline: -19px; }
+.s4-panel > * { min-width: 0; }
 .s4-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #eae7f4; padding-bottom: 10px; }
 .s4-tab { border: 1px solid #e3dff0; background: #fff; color: #55526a; border-radius: 10px; padding: 7px 13px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .s4-tab.is-active { background: var(--purple-light, #f0eafd); color: var(--purple, #7248e5); border-color: #d6c8fb; }
 .s4-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.s4-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.s4-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .s4-card { border: 1px solid #eae7f4; border-radius: 14px; padding: 14px 16px; background: #fff; display: grid; gap: 8px; min-width: 0; }
 .s4-card-soft { border: 1px solid #eae7f4; border-radius: 14px; padding: 14px 16px; background: #fcfbff; display: grid; gap: 10px; min-width: 0; }
 .s4-card h4, .s4-card-soft h4 { margin: 0; font-size: 14.5px; color: #25213c; display: flex; align-items: center; gap: 7px; }
@@ -27,3 +29,9 @@
 .s4-badge-done { background: #e9f8ef; color: #17633a; border: 1px solid #b8e6ca; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; }
 .s4-badge-scheduled { background: #f0eafd; color: #5b35c8; border: 1px solid #d7c7fc; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; }
 .s4-badge-cancelled { background: #f3f3f7; color: #69667d; border: 1px solid #dcdbe5; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; }
+@media (max-width: 680px) {
+  .s4-panel { padding-inline: 14px; padding-bottom: 16px; }
+  .s4-panel > .panel-head { margin-inline: -14px; }
+  .s4-grid, .s4-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .s4-row > .btn { min-height: 40px; }
+}
