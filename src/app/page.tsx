@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Bell, CalendarClock, CheckCircle2, CircleHelp, ContactRound, FileUp, LockKeyhole, LogIn, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { ArrowLeft, Bell, CalendarClock, CheckCircle2, CircleHelp, ContactRound, Eye, EyeOff, FileUp, LockKeyhole, LogIn, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Shell, { allowed, views, type View } from "@/components/dot/Shell";
 import DashboardView from "@/components/dot/Dashboard";
@@ -84,6 +84,7 @@ export default function Page() {
   const leadList = (scope = "all") => go("leads", scope === "all" ? {} : { scope });
   const members = team.data?.data || [];
   const canSee = allowed(view, session);
+  if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.loading) return <main className="auth-screen" dir="rtl"><Loading label="در حال بررسی حساب کاربری…"/></main>;
   if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.error === "ورود لازم است.") return <SignIn/>;
   return <>
     <Shell view={view} session={session} due={stats.data?.summary.today} overdue={stats.data?.summary.overdue} go={go} openSearch={() => setLayer({ type: "search" })} openProfile={() => process.env.NEXT_PUBLIC_PHP === "1" ? (confirm("از حساب خارج شوید؟") && request("/api/auth/logout",json("POST",{})).then(()=>location.reload()).catch(err=>toast(reason(err),"error"))) : setLayer({type:"profile"})} openQueue={dueList} openHelp={() => setLayer({ type: "help" })}>
@@ -138,20 +139,30 @@ function ProfileDialog({ session, close, choose }: { session: Session | null; cl
     </div>
   </Modal>;
 }
-function SignIn(){
-  const [error,setError]=useState("");
-  return <main dir="rtl" style={{maxWidth:420,margin:"12vh auto",padding:28,background:"white",borderRadius:18}}>
-    <h1>ورود به سازا CRM</h1>
-    <form style={{display:"grid",gap:20,marginTop:24}} onSubmit={async event=>{
-      event.preventDefault();
-      const data=new FormData(event.currentTarget);
-      try { await request("/api/auth/login",json("POST",Object.fromEntries(data))); location.reload(); }
-      catch(err){setError(reason(err));}
-    }}>
-      <label className="field">ایمیل<input dir="ltr" name="email" type="email" autoComplete="username" required/></label>
-      <label className="field">رمز عبور<input dir="ltr" name="password" type="password" autoComplete="current-password" required/></label>
-      <button type="submit" style={{background:"#523abb",padding:12,color:"white",borderRadius:10}}>ورود</button>
-      <span role="alert">{error}</span>
-    </form>
-  </main>
+function SignIn() {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    setError("");
+    setBusy(true);
+    try { await request("/api/auth/login", json("POST", Object.fromEntries(data))); location.reload(); }
+    catch (err) { setError(reason(err)); setBusy(false); }
+  };
+  return <main className="auth-screen" dir="rtl">
+    <section className="auth-card" aria-labelledby="auth-title">
+      <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>سازا CRM</strong><small>مدیریت ارتباط با مشتریان</small></span></div>
+      <div className="auth-heading"><span>خوش آمدید</span><h1 id="auth-title">ورود به فضای کاری</h1><p>برای دسترسی به پرونده‌ها و پیگیری‌های تیم وارد حساب خود شوید.</p></div>
+      <form className="auth-form" onSubmit={submit}>
+        <label className="field">ایمیل<input className="input auth-input" dir="ltr" name="email" type="email" autoComplete="username" placeholder="name@example.com" required disabled={busy}/></label>
+        <label className="field">رمز عبور<span className="auth-password"><input className="input auth-input" dir="ltr" name="password" type={visible ? "text" : "password"} autoComplete="current-password" required disabled={busy}/><button type="button" aria-label={visible ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال ورود…" : "ورود به حساب"}</Button>
+      </form>
+      <div className="auth-help"><strong>حساب کاربری ندارید؟</strong><p>برای ایجاد حساب یا بازیابی دسترسی با مدیر فضای کاری تماس بگیرید.</p></div>
+    </section>
+  </main>;
 }

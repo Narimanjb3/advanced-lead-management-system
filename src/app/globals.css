@@ -751,3 +751,23 @@ tr.row-selected td, .mobile-record.row-selected { background: #f6f0ff; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 15%, #e7e0ff, transparent 38%), linear-gradient(145deg, #f6f4ff, #eef3fb); }
+.auth-card { width: min(100%, 440px); padding: 36px; background: #fff; border: 1px solid #eae7f4; border-radius: 24px; box-shadow: 0 24px 70px rgba(53, 39, 103, .12); }
+.auth-brand { display: flex; align-items: center; gap: 12px; color: #25213c; }
+.auth-brand strong, .auth-brand small { display: block; }
+.auth-brand small { margin-top: 3px; color: #77748a; }
+.auth-mark { width: 48px; height: 48px; display: grid; place-items: center; color: white; border-radius: 15px; background: #6245cb; }
+.auth-heading { margin: 36px 0 24px; }
+.auth-heading > span { color: #6546c8; font-weight: 700; font-size: 13px; }
+.auth-heading h1 { font-size: 25px; margin: 8px 0; color: #201b38; }
+.auth-heading p, .auth-help p { margin: 0; color: #706e80; line-height: 1.9; font-size: 13px; }
+.auth-form { display: grid; gap: 20px; }
+.auth-input { width: 100%; min-height: 48px; text-align: left; }
+.auth-password { position: relative; display: block; }
+.auth-password input { padding-right: 48px; }
+.auth-password button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: transparent; color: #6d6880; cursor: pointer; }
+.auth-password button:focus-visible { outline: 2px solid #6245cb; border-radius: 8px; }
+.auth-submit { width: 100%; min-height: 48px; justify-content: center; }
+.auth-error { color: #9d2434; background: #fff0f1; border-radius: 10px; padding: 12px; }
+.auth-help { margin-top: 26px; padding-top: 22px; border-top: 1px solid #eeeaf5; font-size: 13px; }
+@media (max-width: 480px) { .auth-card { padding: 26px 22px; border-radius: 18px; } }
