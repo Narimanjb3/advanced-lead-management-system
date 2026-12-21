@@ -85,7 +85,7 @@ export default function Page() {
   const members = team.data?.data || [];
   const canSee = allowed(view, session);
   if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.loading) return <main className="auth-screen" dir="rtl"><Loading label="در حال بررسی حساب کاربری…"/></main>;
-  if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.error === "ورود لازم است.") return <SignIn/>;
+  if (process.env.NEXT_PUBLIC_PHP === "1" && workspace.errorStatus === 401) return <SignIn/>;
   return <>
     <Shell view={view} session={session} due={stats.data?.summary.today} overdue={stats.data?.summary.overdue} go={go} openSearch={() => setLayer({ type: "search" })} openProfile={() => process.env.NEXT_PUBLIC_PHP === "1" ? (confirm("از حساب خارج شوید؟") && request("/api/auth/logout",json("POST",{})).then(()=>location.reload()).catch(err=>toast(reason(err),"error"))) : setLayer({type:"profile"})} openQueue={dueList} openHelp={() => setLayer({ type: "help" })}>
       {workspace.error && <Failure message={workspace.error} retry={workspace.reload}/>}

@@ -2,7 +2,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-const env={...process.env,SAZACRM_CONFIG_PATH:resolve('php-backend/tests/config.php'),SAZACRM_TEST_PORT:'33417'};
+const env={...process.env,SAZACRM_CONFIG_PATH:resolve('php-backend/tests/config.php'),SAZACRM_TEST_PORT:process.env.SAZACRM_TEST_PORT || '33417'};
 const email='admin@example.test',password=randomUUID();
 execFileSync('php',['php-backend/bin/admin.php',email],{env,input:password});
 const host='127.0.0.1:18397',origin='http://'+host;

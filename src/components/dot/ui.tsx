@@ -70,22 +70,28 @@ export function Pager({ page, limit, total, totalPages, onPage }: { page: number
 
 export type OnToast = (message: string, type?: "success" | "error") => void;
 export function reason(err: unknown) { return err instanceof Error ? err.message : "عملیات انجام نشد."; }
+export class RequestError extends Error {
+  constructor(message: string, public readonly status: number) { super(message); }
+}
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if(process.env.NEXT_PUBLIC_PHP==="1" && init?.method && init.method!=="GET"){
     const token=document.cookie.match(/(?:^|; *)(?:__Host-)?crm_csrf=([a-f0-9]+)/)?.[1] || "";
-    init={...init,body:init.body??"{}",headers:{"Content-Type":"application/json","X-CSRF-Token":token}};
+    const headers = new Headers(init.headers);
+    if (!headers.has("Content-Type") && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+    headers.set("X-CSRF-Token", token);
+    init={...init,body:init.body??"{}",headers};
   }
   const response = await fetch(url, { ...init, cache: "no-store" });
   if(process.env.NEXT_PUBLIC_PHP==="1" && response.status===401 && !["/api/workspace","/api/auth/login"].includes(url)) location.reload();
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok || body === null) throw new Error((body as { error?: string } | null)?.error || "ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.");
+  if (!response.ok || body === null) throw new RequestError((body as { error?: string } | null)?.error || "ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.", response.status);
   return body as T;
 }
 export function json(method: string, data: unknown): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
 }
 export function useRemote<T>(url: string | null, revision = 0, debounce = 0) {
-  const [state, setState] = useState<{ data: T | null; error: string; url: string | null; version: number }>({ data: null, error: "", url: null, version: -1 });
+  const [state, setState] = useState<{ data: T | null; error: string; errorStatus: number | null; url: string | null; version: number }>({ data: null, error: "", errorStatus: null, url: null, version: -1 });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((n) => n + 1), []);
   const token = revision * 1_000_000 + version;
@@ -95,14 +101,14 @@ export function useRemote<T>(url: string | null, revision = 0, debounce = 0) {
     const start = setTimeout(async () => {
       try {
         const data = await request<T>(url, { signal: controller.signal });
-        if (!controller.signal.aborted) setState({ data, error: "", url, version: token });
+        if (!controller.signal.aborted) setState({ data, error: "", errorStatus: null, url, version: token });
       } catch (err) {
-        if (!controller.signal.aborted) setState({ data: null, error: reason(err), url, version: token });
+        if (!controller.signal.aborted) setState({ data: null, error: reason(err), errorStatus: err instanceof RequestError ? err.status : null, url, version: token });
       }
     }, debounce);
     return () => { clearTimeout(start); controller.abort(); };
   }, [url, token, debounce]);
-  return { data: state.url === url ? state.data : null, error: state.url === url && state.version === token ? state.error : "", loading: !!url && (state.url !== url || state.version !== token), reload };
+  return { data: state.url === url ? state.data : null, error: state.url === url && state.version === token ? state.error : "", errorStatus: state.url === url && state.version === token ? state.errorStatus : null, loading: !!url && (state.url !== url || state.version !== token), reload };
 }
 export function saveBlob(blob: Blob, file: string) {
   const href = URL.createObjectURL(blob);
