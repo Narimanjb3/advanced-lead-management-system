@@ -11,7 +11,9 @@ function importRows():array {
     $allowed=array_flip(array_column($contract['exportColumns'],0));
     $seen=[];
     foreach ($rows as $index=>$row) {
+        if (!is_array($row)) $row=[];
         $reason=$row['error']??'';
+        if (!is_string($reason)) $reason='';
         $category='invalid';
         try {
             check(!$reason && is_array($row['fields']??null));

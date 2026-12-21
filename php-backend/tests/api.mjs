@@ -24,9 +24,12 @@ try{
  await new Promise(r=>setTimeout(r,550));
  assert.equal(server.exitCode,null);
  await api('health'); await api('workspace',undefined,401);
+ await api('auth/login',{email:[],password},400);
  await api('auth/login',{email,password});
  const {user}=await api('workspace');
  const token=csrf;csrf='';await api('leads',{},403);csrf=token;
+ await api('users',{email:[],name:'Test',role:'sales_rep',status:'active'},400);
+ assert.equal((await api('leads/import',{mode:'import',rows:[null]})).stats.errors,1);
  const trackingCode=randomUUID();
  const {data}=await api('leads',{fullName:'آزمایش',trackingCode,nextActionDate:'1405/09/30',assignedTo:user.id});
  const path='leads/'+data.id;
@@ -47,5 +50,7 @@ try{
  const rep={email:randomUUID()+'@example.test',name:'کارشناس',role:'sales_rep',status:'active',password:randomUUID()};
  await api('users',rep);await api('auth/logout',{});await api('workspace',undefined,401);
  await api('auth/login',rep);await api(path,undefined,404);await api('leads/export',undefined,403);
+ await api(path,{city:'Test'},404,'PUT');
+ await api('leads/import',{mode:'import',rows:[{fields:{fullName:'Test'}}]},403);
  console.log('API checks passed');
 }catch(e){console.error(logs.slice(-600));throw e}finally{server.kill()}

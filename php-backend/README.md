@@ -6,6 +6,8 @@ The PHP API now includes experimental session authentication, authorization, CRM
 
 For an isolated MariaDB 11.4 test database, apply all migrations in order and run `node php-backend/tests/api.mjs` from the repository root. This test modifies its configured test database and must never target production. Create deployment artifacts only from a published, reviewed commit. Configuration and administrator credentials must remain private and outside the web root. The hosted schema has been initialized separately; no customer data has been imported.
 
+The API test covers malformed login and user inputs, invalid spreadsheet rows, CSRF rejection, and basic sales-representative access restrictions. These checks do not replace an independent security review, complete UI/API parity testing, host compatibility testing, or a tested backup and recovery plan. Do not activate an existing host archive unless its contents have been verified against the exact published release.
+
 ## Earlier baseline assessment
 
 This directory is an incomplete implementation and must not be deployed as a working CRM. The existing Next.js application still uses PostgreSQL. No customer data or production database has been migrated.

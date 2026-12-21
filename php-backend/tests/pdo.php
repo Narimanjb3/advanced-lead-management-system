@@ -38,7 +38,9 @@ try {
     $connection->rollBack();
 }
 
-if ((int) $connection->query('SELECT COUNT(*) FROM users')->fetchColumn() !== 0) {
+$statement = $connection->prepare('SELECT COUNT(*) FROM users WHERE id = ?');
+$statement->execute(['00000000-0000-4000-8000-000000000010']);
+if ((int) $statement->fetchColumn() !== 0) {
     throw new RuntimeException('PDO rollback failed.');
 }
 

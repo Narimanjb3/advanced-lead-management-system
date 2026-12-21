@@ -45,6 +45,10 @@ function management():array {
     }
     if ($path==='/api/users' && in_array($method,['POST','PATCH'])) {
         $new=$method==='POST';
+        foreach (['email','name','status','role'] as $field) check(isset($body[$field]) && is_string($body[$field]));
+        check($new || (isset($body['id']) && is_string($body['id']) && validId($body['id'])));
+        check(!isset($body['phone']) || is_string($body['phone']));
+        check(!isset($body['password']) || is_string($body['password']));
         $id=$new?uuid():$body['id'];
         $email=strtolower(trim($body['email']));
         $name=trim($body['name']);

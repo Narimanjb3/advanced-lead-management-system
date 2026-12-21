@@ -31,9 +31,11 @@ function credentials(string $id, string $password): void {
 }
 function login(array $body): array {
     global $store;
-    $email=strtolower(trim($body['email']??''));
+    $email=$body['email']??'';
     $password=$body['password']??'';
-    check(is_string($password) && strlen($password)<=72 && !str_contains($password,chr(0)) && strlen($email)<=320);
+    check(is_string($email) && is_string($password));
+    $email=strtolower(trim($email));
+    check(strlen($password)<=72 && !str_contains($password,chr(0)) && strlen($email)<=320);
     query('DELETE FROM login_limits WHERE until_at<NOW() LIMIT 50');
     query('DELETE FROM auth_sessions WHERE expires_at<NOW() LIMIT 50');
     foreach (['ip:'.$_SERVER['REMOTE_ADDR']=>60,'user:'.$email=>10] as $key=>$max) {
