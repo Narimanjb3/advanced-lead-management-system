@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, History, House, LayoutDashboard, Menu, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, History, House, LayoutDashboard, Menu, PanelRightClose, PanelRightOpen, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { faNumber } from "@/lib/jalali";
 import { cleanName, roles, type Session } from "@/types/crm";
@@ -28,6 +28,7 @@ export function allowed(view: View, session: Session | null) {
 
 export default function Shell({ view, session, due, overdue, go, openSearch, openProfile, openQueue, openHelp, children }: { view: View; session: Session | null; due?: number; overdue?: number; go: (view: View) => void; openSearch: () => void; openProfile: () => void; openQueue: (filter: string) => void; openHelp: () => void; children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [alerts, setAlerts] = useState(false);
   const notification = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -59,9 +60,10 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
   const design = session?.settings?.config?.design;
   const nav = (mode: "drawer" | "desktop") => <>
     <div className="side-brand"><Brand onClick={() => change("home")} name={design?.brandName} subtitle={design?.brandSubtitle}/>{mode === "drawer" && <button ref={drawerClose} className="icon-btn" aria-label="بستن منو" onClick={() => setDrawer(false)}><X size={18}/></button>}</div>
+    {mode === "desktop" && <button type="button" className="sidebar-toggle" aria-label={collapsed ? "باز کردن منوی کناری" : "جمع کردن منوی کناری"} aria-expanded={!collapsed} onClick={() => setCollapsed((current) => !current)}>{collapsed ? <PanelRightOpen size={17}/> : <PanelRightClose size={17}/>}<span>{collapsed ? "باز کردن منو" : "جمع کردن منو"}</span></button>}
     <nav className="side-nav" aria-label="منوی اصلی">{groups.map((group) => {
       const entries = (Object.entries(views) as [View, typeof views[View]][]).filter(([route, item]) => item.group === group && allowed(route, session));
-      return entries.length ? <div className="nav-group" key={group}><div className="nav-label">{group}</div>{entries.map(([route, item]) => <button type="button" key={route} className={`nav-item${view === route ? " is-active" : ""}`} aria-current={view === route ? "page" : undefined} onClick={() => change(route)}><item.icon size={18}/><span>{item.text}</span>{route === "followups" && !!due && <b>{faNumber(due)}</b>}</button>)}</div> : null;
+      return entries.length ? <div className="nav-group" key={group}><div className="nav-label">{group}</div>{entries.map(([route, item]) => <button type="button" key={route} className={`nav-item${view === route ? " is-active" : ""}`} title={mode === "desktop" && collapsed ? item.text : undefined} aria-current={view === route ? "page" : undefined} onClick={() => change(route)}><item.icon size={18}/><span>{item.text}</span>{route === "followups" && !!due && <b>{faNumber(due)}</b>}</button>)}</div> : null;
     })}</nav>
     <div className="side-foot">
       <button type="button" className="nav-item side-help" onClick={help}><CircleHelp size={18}/><span>راهنمای سامانه</span></button>
@@ -69,7 +71,7 @@ export default function Shell({ view, session, due, overdue, go, openSearch, ope
       <button type="button" className="side-profile" onClick={profile}><Avatar name={name} tone="violet"/><span><strong>{name}</strong><small>{status}</small></span><ChevronDown size={14}/></button>
     </div>
   </>;
-  return <div className="app-shell">
+  return <div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}`}>
     <aside className="sidebar">{nav("desktop")}</aside>
     <dialog ref={drawerRef} className="side-dialog" aria-label="منوی اصلی" onCancel={(e) => { e.preventDefault(); setDrawer(false); menuRef.current?.focus(); }} onClick={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}><aside className="drawer-panel">{nav("drawer")}</aside></dialog>
     <div className="app-workspace">

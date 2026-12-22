@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Bell, CalendarClock, CheckCircle2, CircleHelp, ContactRound, Eye, EyeOff, FileUp, LockKeyhole, LogIn, Search, ShieldCheck, UserRound, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Shell, { allowed, views, type View } from "@/components/dot/Shell";
 import { ForgotPasswordPanel } from "@/components/dot/AuthRecovery";
 import DashboardView from "@/components/dot/Dashboard";
@@ -17,6 +17,16 @@ const readView = (hash: string) => {
   const [key, params = ""] = raw.split("?", 2);
   return { view: Object.hasOwn(views, key) ? key as View : "home" as View, params };
 };
+const inviteFromHash = () => typeof window === "undefined" ? "" : /^#invite=([0-9a-f]{64})$/.exec(window.location.hash)?.[1] ?? "";
+let inviteSnapshot = inviteFromHash();
+const readInviteToken = () => inviteSnapshot;
+const subscribeToHash = (onChange: () => void) => {
+  const update = () => { inviteSnapshot = inviteFromHash(); onChange(); };
+  window.addEventListener("hashchange", update);
+  window.addEventListener("popstate", update);
+  return () => { window.removeEventListener("hashchange", update); window.removeEventListener("popstate", update); };
+};
+const noServerInvite = () => "";
 type Layer = { type: "search" | "profile" | "help" | "new" } | { type: "dossier"; id: string } | { type: "edit" | "follow"; lead: Lead; back?: string };
 
 export default function Page() {
@@ -24,11 +34,10 @@ export default function Page() {
   const [layer, setLayer] = useState<Layer | null>(null);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<{ text: string; status: "success" | "error" } | null>(null);
-  const [inviteFlow, setInviteFlow] = useState(false);
+  const inviteFlow = !!useSyncExternalStore(subscribeToHash, readInviteToken, noServerInvite);
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const workspace = useRemote<Session>("/api/workspace", revision);
   const session = workspace.data;
-  useEffect(() => { setInviteFlow(/^#invite=[0-9a-f]{64}$/.test(window.location.hash)); }, []);
   const profile = session?.user.id;
   const stats = useRemote<Dashboard>(profile ? `/api/stats?profile=${profile}` : null, revision);
   const team = useRemote<{ data: User[] }>(session?.rights.reports ? `/api/users?profile=${profile}` : null, revision);
@@ -145,14 +154,14 @@ function ProfileDialog({ session, close, choose }: { session: Session | null; cl
 }
 function SignIn() {
   const [error, setError] = useState("");
-  const [invite, setInvite] = useState("");
+  const invite = useSyncExternalStore(subscribeToHash, readInviteToken, noServerInvite);
   const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    const match = /^#invite=([0-9a-f]{64})$/.exec(window.location.hash);
-    if (match) { setInvite(match[1]); window.history.replaceState(null, "", window.location.pathname + window.location.search); }
-  }, []);
+    if (invite) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [invite]);
+  const invitationPending = !!invite && !registered;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
@@ -168,23 +177,23 @@ function SignIn() {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     if (data.password !== data.confirmPassword) { setError("رمز عبور و تکرار آن یکسان نیستند."); return; }
     setError(""); setBusy(true);
-    try { await request("/api/auth/invitations/accept", json("POST", { ...data, token: invite })); setInvite(""); setRegistered(true); }
+    try { await request("/api/auth/invitations/accept", json("POST", { ...data, token: invite })); setRegistered(true); }
     catch (err) { setError(reason(err)); } finally { setBusy(false); }
   };
   return <main className="auth-screen" dir="rtl">
     <section className="auth-card" aria-labelledby="auth-title">
       <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><LockKeyhole size={25}/></span><span><strong>SAZA CRM</strong><small>مدیریت ارتباط با مشتریان</small></span></div>
-      <div className="auth-heading"><span>خوش آمدید</span><h1 id="auth-title">{invite ? "ثبت‌نام با دعوت‌نامه" : "ورود به فضای کاری"}</h1><p>{invite ? "اطلاعات خود را وارد کنید؛ سمت شما توسط مدیر انتخاب شده است." : "برای دسترسی به پرونده‌ها و پیگیری‌های تیم وارد حساب خود شوید."}</p></div>
+      <div className="auth-heading"><span>خوش آمدید</span><h1 id="auth-title">{invitationPending ? "ثبت‌نام با دعوت‌نامه" : "ورود به فضای کاری"}</h1><p>{invitationPending ? "اطلاعات خود را وارد کنید؛ سمت شما توسط مدیر انتخاب شده است." : "برای دسترسی به پرونده‌ها و پیگیری‌های تیم وارد حساب خود شوید."}</p></div>
       {registered && <Hint>حساب شما ساخته شد. با ایمیل و رمز خود وارد شوید.</Hint>}
-      <form className="auth-form" onSubmit={invite ? register : submit}>
-        {invite && <><label className="field">نام و نام خانوادگی<input className="input auth-input" name="name" autoComplete="name" maxLength={200} required disabled={busy}/></label><label className="field">شماره تماس<input className="input auth-input" dir="ltr" name="phone" type="tel" autoComplete="tel" maxLength={40} required disabled={busy}/></label></>}
+      <form className="auth-form" onSubmit={invitationPending ? register : submit}>
+        {invitationPending && <><label className="field">نام و نام خانوادگی<input className="input auth-input" name="name" autoComplete="name" maxLength={200} required disabled={busy}/></label><label className="field">شماره تماس<input className="input auth-input" dir="ltr" name="phone" type="tel" autoComplete="tel" maxLength={40} required disabled={busy}/></label></>}
         <label className="field">ایمیل<input className="input auth-input" dir="ltr" name="email" type="email" autoComplete="username" placeholder="name@example.com" required disabled={busy}/></label>
         <label className="field">رمز عبور<span className="auth-password"><input className="input auth-input" dir="ltr" name="password" type={visible ? "text" : "password"} autoComplete="current-password" required disabled={busy}/><button type="button" aria-label={visible ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>
-        {invite && <><label className="field">تکرار رمز عبور<input className="input auth-input" dir="ltr" name="confirmPassword" type="password" autoComplete="new-password" minLength={14} required disabled={busy}/></label><Hint>رمز عبور باید حداقل ۱۴ کاراکتر و حداکثر ۷۲ بایت باشد.</Hint></>}
+        {invitationPending && <><label className="field">تکرار رمز عبور<input className="input auth-input" dir="ltr" name="confirmPassword" type="password" autoComplete="new-password" minLength={14} required disabled={busy}/></label><Hint>رمز عبور باید حداقل ۱۴ کاراکتر و حداکثر ۷۲ بایت باشد.</Hint></>}
         {error && <div className="auth-error" role="alert">{error}</div>}
-        <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال انجام…" : invite ? "ساخت حساب" : "ورود به حساب"}</Button>
+        <Button type="submit" kind="primary" className="auth-submit" disabled={busy}><LogIn size={18}/>{busy ? "در حال انجام…" : invitationPending ? "ساخت حساب" : "ورود به حساب"}</Button>
       </form>
-      {!invite && <><ForgotPasswordPanel/><p className="auth-note">حساب کاربری ندارید؟ برای دریافت لینک دعوت با مدیر فضای کاری تماس بگیرید.</p></>}
+      {!invitationPending && <><ForgotPasswordPanel/><p className="auth-note">حساب کاربری ندارید؟ برای دریافت لینک دعوت با مدیر فضای کاری تماس بگیرید.</p></>}
     </section>
   </main>;
 }
