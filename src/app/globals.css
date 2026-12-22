@@ -8,7 +8,9 @@
   --banner-from: #29194e; --banner-to: #2d1a56;
   --radius-card: 14px; --radius-btn: 9px;
   --side: 242px; --top: 66px;
-  --shadow: 0 2px 3px #29233c04, 0 9px 24px #2c1c5504;
+  --shadow: 0 1px 2px #29194e0a, 0 12px 28px -16px #29194e24;
+  --motion-fast: 140ms; --motion-panel: 220ms;
+  --motion-ease: cubic-bezier(.2, .8, .25, 1);
 }
 :root[data-radius='sharp'] { --radius-card: 6px; --radius-btn: 5px; }
 :root[data-radius='rounded'] { --radius-card: 20px; --radius-btn: 13px; }
@@ -184,7 +186,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .metric-foot svg { color: #9a8ab2; flex: 0 0 auto; }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; gap: 15px; }
 .chart-panel { min-height: 270px; }
-.input { display: block; width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px; border: 1px solid #e4dfed; border-radius: 8px; background: #fff; color: #3b304c; outline: none; font-size: 12.5px; line-height: 1.55; transition: border-color .16s, box-shadow .16s; }
+.input { display: block; width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px; border: 1px solid #b0a7c1; border-radius: 8px; background: #fff; color: #3b304c; font-size: 12.5px; line-height: 1.55; transition: border-color .16s, box-shadow .16s; }
 .input:focus { border-color: #ad91f4; box-shadow: 0 0 0 3px #8658f023; }
 .input::placeholder { color: #8e849f; }
 .input:disabled { opacity: .6; }
@@ -767,6 +769,35 @@ tr.row-selected td, .mobile-record.row-selected { background: #f6f0ff; }
 .auth-password input { padding-right: 48px; }
 .auth-password button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: transparent; color: #6d6880; cursor: pointer; }
 .auth-password button:focus-visible { outline: 2px solid #6245cb; border-radius: 8px; }
+
+.app-shell .sidebar, .app-shell .drawer-panel { background: linear-gradient(180deg, #ffffff, #fbfaff); }
+.app-shell .topbar { background: #ffffffed; backdrop-filter: blur(12px); }
+.app-shell .nav-item { transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast); }
+.app-shell .nav-item.is-active { box-shadow: inset 0 0 0 1px #e7ddfb; }
+.app-shell .top-search { transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+.app-shell .top-search:focus-visible, .app-shell .record-search:focus-within { border-color: var(--purple); box-shadow: 0 0 0 3px #8658f023; }
+.app-shell .panel { border-color: #e7e2ef; }
+.app-shell .panel-head { gap: 16px; }
+.app-shell .metric { transition: border-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast) var(--motion-ease); }
+.app-shell .metric:focus-visible { outline-offset: 2px; }
+.app-shell .data-table tbody tr { transition: background-color var(--motion-fast); }
+.app-shell .data-table tbody tr:hover { background-color: #faf8ff; }
+.app-shell .tabs button:focus-visible { border-radius: 4px; }
+.app-shell .welcome { box-shadow: 0 12px 28px -15px #29194e80; }
+.app-shell .welcome-tag { border-radius: 999px; }
+.app-shell .welcome-actions .btn { min-height: 38px; }
+.app-shell .notifications { transform-origin: top left; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app-shell .metric:hover { transform: translateY(-2px); }
+  .app-shell .btn:not(:disabled):active { transform: scale(.98); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell .content > .view-stack { animation: saza-view-enter var(--motion-panel) var(--motion-ease); }
+  .app-shell .notifications { animation: saza-pop-enter var(--motion-fast) var(--motion-ease); }
+}
+@keyframes saza-view-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes saza-pop-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .auth-submit { width: 100%; min-height: 48px; justify-content: center; }
 .auth-error { color: #9d2434; background: #fff0f1; border-radius: 10px; padding: 12px; }
 .auth-help { margin-top: 26px; padding-top: 22px; border-top: 1px solid #eeeaf5; font-size: 13px; }
