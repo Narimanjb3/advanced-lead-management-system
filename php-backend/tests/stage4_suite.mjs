@@ -143,8 +143,24 @@ test('2. Team isolation: Manager A cannot see, edit, assign or report on Team B'
 
   // Manager A only sees Team A members in /api/users
   const teamEvents = (await call(S.mgrA, 'activity?kind=lead.create')).data.data;
-  assert.ok(teamEvents.some((row) => row.leadId === ids.leadA));
+  assert.ok(!teamEvents.some((row) => row.leadId === ids.leadA));
   assert.ok(!teamEvents.some((row) => row.leadId === ids.leadB));
+  await call(S.mgrA, `leads/${ids.leadA}`, { status: 404 });
+  await call(S.mgrA, `leads/${ids.leadA}`, { method: 'PUT', body: {}, status: 404 });
+  await call(S.repA1, `leads/${ids.leadA}`);
+  await call(S.repB1, `leads/${ids.leadA}`, { status: 404 });
+  const managerIds = (await call(S.mgrA, 'leads?select=ids')).data.ids;
+  assert.ok(!managerIds.includes(ids.leadA));
+  const repIds = (await call(S.repA1, 'leads?select=ids')).data.ids;
+  assert.ok(repIds.includes(ids.leadA));
+  assert.ok(!repIds.includes(ids.leadB));
+  const ownLead = (await call(S.mgrA, 'leads', { body: { fullName: 'Manager own lead', assignedTo: ids.mgrA } })).data.data;
+  await call(S.mgrA, `leads/${ownLead.id}`);
+  await call(S.repA1, `leads/${ownLead.id}`, { status: 404 });
+  const transferred = (await call(S.mgrA, `leads/${ownLead.id}`, { method: 'PUT', body: { version: ownLead.updatedAt, assignedTo: ids.repA1 } })).data.data;
+  assert.equal(transferred.assignedTo, ids.repA1);
+  await call(S.mgrA, `leads/${ownLead.id}`, { status: 404 });
+  await call(S.repA1, `leads/${ownLead.id}`);
   const mgrAUsers = (await call(S.mgrA, 'users')).data.data;
   assert.ok(mgrAUsers.some((u) => u.id === ids.repA1));
   assert.ok(!mgrAUsers.some((u) => u.id === ids.repB1), 'Team A manager must not see Team B rep');
@@ -200,21 +216,21 @@ test('4. Follow-up workflow: overdue detection, duplicate prevention, completion
   assert.ok(overdueList.counts.overdue >= 1);
 
   // Reassign without reason fails (400); with reason by Manager A succeeds and records history
-  await call(S.mgrA, `followups/${ids.fupOverdue}`, { method: 'PATCH', body: { ownerId: ids.repA2 }, status: 400 });
-  await call(S.mgrA, `followups/${ids.fupOverdue}`, { method: 'PATCH', body: { ownerId: ids.repA2, reason: 'توزیع بار کاری تیم الف' } });
-  const hist = (await call(S.mgrA, `followups/${ids.fupOverdue}/history`)).data.data;
+  await call(S.sysAdmin, `followups/${ids.fupOverdue}`, { method: 'PATCH', body: { ownerId: ids.repA2 }, status: 400 });
+  await call(S.sysAdmin, `followups/${ids.fupOverdue}`, { method: 'PATCH', body: { ownerId: ids.repA2, reason: 'توزیع بار کاری تیم الف' } });
+  const hist = (await call(S.sysAdmin, `followups/${ids.fupOverdue}/history`)).data.data;
   assert.ok(hist.some((h) => h.eventType === 'reassign' && h.reason === 'توزیع بار کاری تیم الف'));
 
   // Complete follow-up with outcome + chained next follow-up
-  const doneRes = await call(S.mgrA, `followups/${ids.fupOverdue}`, {
+  const doneRes = await call(S.sysAdmin, `followups/${ids.fupOverdue}`, {
     method: 'PATCH',
     body: { status: 'done', outcome: 'پیش‌فاکتور ارسال شد', nextAction: 'تماس تایید پیش‌فاکتور', nextDueDate: '1406/05/15' },
   });
   assert.ok(doneRes.data.data.nextFollowupId, 'chained next follow-up must be created');
 
   // Cancel the chained follow-up with reason
-  await call(S.mgrA, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled' }, status: 400 });
-  await call(S.mgrA, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled', cancelReason: 'درخواست تعویق از طرف کارفرما' } });
+  await call(S.sysAdmin, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled' }, status: 400 });
+  await call(S.sysAdmin, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled', cancelReason: 'درخواست تعویق از طرف کارفرما' } });
 });
 
 test('5. Personal & Management reports: real formulas, avgFirstFollowup with data and without data', async () => {
@@ -243,7 +259,7 @@ test('5. Personal & Management reports: real formulas, avgFirstFollowup with dat
 
 test('6. Safe deactivation & handover of leads + scheduled follow-ups + session revocation + audit', async () => {
   // Create a scheduled follow-up owned by repA1 so handover transfers both lead and follow-up
-  const openFup = await call(S.mgrA, 'followups', { body: { leadId: ids.leadA, ownerId: ids.repA1, title: 'پیگیری باز برای انتقال', dueDate: '1406/08/20' } });
+  const openFup = await call(S.sysAdmin, 'followups', { body: { leadId: ids.leadA, ownerId: ids.repA1, title: 'پیگیری باز برای انتقال', dueDate: '1406/08/20' } });
   ids.fupHandover = openFup.data.data.id;
 
   // Deactivating without transferTo when user has active leads returns 409
@@ -260,7 +276,7 @@ test('6. Safe deactivation & handover of leads + scheduled follow-ups + session 
   await call(S.repA1, 'auth/me', { status: 401 });
 
   // Lead A is now owned by repA2
-  const afterLead = (await call(S.mgrA, `leads/${ids.leadA}`)).data.data;
+  const afterLead = (await call(S.sysAdmin, `leads/${ids.leadA}`)).data.data;
   assert.equal(afterLead.assignedTo, ids.repA2);
 
   // Access audit logged the deactivation & handover
@@ -276,7 +292,7 @@ test('7. Integrated Excel: preview, reportImpact, ambiguous assignee, cross-team
     {
       row: 2,
       fields: { trackingCode: code, fullName: 'مشتری اکسل یکپارچه', mobilePhone: phone, companyName: 'شرکت اکسل', leadSource: 'نمایشگاه' },
-      assigneeEmail: accounts.repA2.email,
+      assigneeEmail: accounts.mgrA.email,
       followup: { title: 'تماس اول اکسل', followupType: 'call', priority: 'بالا', dueDate: '1406/04/12' },
     },
     // Ambiguous assignee name (dup1 and dup2 share the same name) -> must go to needs_review!

@@ -351,7 +351,7 @@ function runIntegratedExcel(array $body, bool $preview): array {
                 $summary['leadsCreated']++;
             } elseif ($leadAction === 'update' && $existingLead) {
                 saveLead($leadChanges, $existingLead);
-                $afterLead = lead($existingLead['id']);
+                $afterLead = leadAfterAuthorizedMutation($existingLead['id']);
                 recordLeadHistory($existingLead, $afterLead, $actor['id']);
                 touchActivity($existingLead['id']);
                 $summary['leadsUpdated']++;

@@ -172,6 +172,9 @@ function userIdsSqlCondition(string $column, array $userIds): string {
 
 function scopeSqlFor(string $alias = 'l', string $column = 'assigned_to'): string {
     global $actor, $rights;
+    if ($column === 'assigned_to' && in_array($actor['role'] ?? '', ['sales_manager', 'sales_rep'], true)) {
+        return userIdsSqlCondition("$alias.$column", [$actor['id']]);
+    }
     $scope = $actor['dataScope'] ?? ($rights['reports'] ? 'all' : 'self');
     if ($scope === 'all') return '1';
     $ids = $actor['scopeUserIds'] ?? [$actor['id']];
@@ -249,7 +252,7 @@ function listTeams(): array {
     $rows = query(
         "SELECT t.id,t.name,t.unit_name unitName,t.manager_user_id managerUserId,u.name managerName,t.status,
          (SELECT COUNT(*) FROM users m WHERE m.team_id=t.id AND m.status='active') memberCount,
-         (SELECT COUNT(*) FROM leads l JOIN users m ON m.id=l.assigned_to WHERE m.team_id=t.id AND l.status='active') activeLeadsCount
+         (SELECT COUNT(*) FROM leads l JOIN users m ON m.id=l.assigned_to WHERE m.team_id=t.id AND l.status='active' AND ".scopeSqlFor('l').") activeLeadsCount
          FROM teams t LEFT JOIN users u ON u.id=t.manager_user_id WHERE $where ORDER BY t.name"
     )->fetchAll();
     return ['data' => $rows];

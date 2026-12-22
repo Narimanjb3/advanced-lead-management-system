@@ -41,12 +41,17 @@ function lead(string $id):array {
     check((bool)$row,404);
     return function_exists('decorateCase') ? decorateCase($row) : $row;
 }
+function leadAfterAuthorizedMutation(string $id):array {
+    $row=query(fieldsSql().'l.id=?',[$id])->fetch();
+    check((bool)$row,404);
+    return function_exists('decorateCase') ? decorateCase($row) : $row;
+}
 function tracking():string {
     global $settings;
     return $settings['config']['excel']['trackingPrefix'].strtoupper(bin2hex(random_bytes(7)));
 }
 function saveLead(array $input,?array $old=null,?string $custom=null,?string $status=null):string {
-    global $contract,$settings,$rights;
+    global $contract,$settings,$rights,$actor;
     $id=$old['id']??$custom??uuid();
     $row=$old??[];
     foreach ($contract['exportColumns'] as [$key]) {
@@ -68,7 +73,7 @@ function saveLead(array $input,?array $old=null,?string $custom=null,?string $st
         check($month>=1 && $month<=12 && $day>=1 && $day<=($month<=6?31:($month<12?30:(startDay($year+1)-startDay($year))/86400-336)) && $year>=1300 && $year<=1600);
         $row['nextActionDate']=$date;
     }
-    $assigned=$old['assignedTo']??null;
+    $assigned=$old['assignedTo']??(!$old && in_array($actor['role'] ?? '', ['sales_manager','sales_rep'], true) ? $actor['id'] : null);
     if (array_key_exists('assignedTo',$input) && ($input['assignedTo']?:null)!==$assigned) {
         check($rights['assign'],403);
         $assigned=$input['assignedTo']?:null;

@@ -7,9 +7,9 @@ function management():array {
         $extraSelect = rbacReady() ? ',u.team_id teamId,t.name teamName,u.manager_id managerId,m.name managerName,u.role_scope roleScope' : '';
         $extraJoin = rbacReady() ? ' LEFT JOIN teams t ON t.id=u.team_id LEFT JOIN users m ON m.id=u.manager_id' : '';
         return ['data'=>query("SELECT u.id,u.name,u.email,u.phone,u.role,u.status,u.avatar{$extraSelect},
-            (SELECT COUNT(*) FROM leads WHERE assigned_to=u.id AND status='active') assignedCount,
-            (SELECT COUNT(*) FROM leads WHERE assigned_to=u.id AND status='active' AND next_action_date<?) overdueCount,
-            (SELECT COUNT(*) FROM followup_logs WHERE user_id=u.id) loggedCount FROM users u{$extraJoin} WHERE {$uWhere} ORDER BY u.name",[today()])->fetchAll()];
+            (SELECT COUNT(*) FROM leads l WHERE l.assigned_to=u.id AND l.status='active' AND ".scopeSqlFor('l').") assignedCount,
+            (SELECT COUNT(*) FROM leads l WHERE l.assigned_to=u.id AND l.status='active' AND l.next_action_date<? AND ".scopeSqlFor('l').") overdueCount,
+            (SELECT COUNT(*) FROM followup_logs f JOIN leads l ON l.id=f.lead_id WHERE f.user_id=u.id AND ".scopeSqlFor('l').") loggedCount FROM users u{$extraJoin} WHERE {$uWhere} ORDER BY u.name",[today()])->fetchAll()];
     }
     if ($method==='GET' && $path==='/api/activity') {
         check($rights['reports'],403);

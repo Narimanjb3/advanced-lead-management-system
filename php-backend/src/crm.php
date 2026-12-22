@@ -37,7 +37,7 @@ function crm():array {
             $id=saveLead($body,null,$custom===''?null:strtolower($custom));
             saveCaseExtras($id,$body);
             touchActivity($id);
-            return eventLog('lead.create',$id)+['data'=>lead($id)];
+            return eventLog('lead.create',$id)+['data'=>leadAfterAuthorizedMutation($id)];
     }
     if (!preg_match('~^/api/leads/([^/]+)(/comments|/followup)?$~D',$path,$matches)) return management();
     $id=$matches[1];
@@ -64,7 +64,7 @@ function crm():array {
         check(($body['version']??null)===$data['updatedAt'],409,'پرونده تغییر کرده است؛ دوباره باز کنید.');
         saveLead($body,$data);
         saveCaseExtras($id,$body);
-        $editedAfter=lead($id);
+        $editedAfter=leadAfterAuthorizedMutation($id);
         recordLeadHistory($data,$editedAfter,$actor['id']);
         return eventLog('lead.edit',$id)+['data'=>$editedAfter];
     }

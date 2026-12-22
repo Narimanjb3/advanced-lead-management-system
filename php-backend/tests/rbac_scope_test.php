@@ -9,6 +9,7 @@ final class ScopeTestStatement {
 
 final class ScopeTestDatabase {
     public function query(string $sql): ScopeTestStatement { return new ScopeTestStatement([['present' => 1]]); }
+    public function quote(string $value): string { return "'".str_replace("'", "''", $value)."'"; }
 }
 
 $db = new ScopeTestDatabase();
@@ -33,4 +34,11 @@ $testScope = 'all';
 $actor = ['id' => 'manager', 'role' => 'sales_manager'];
 resolveAccess($actor, []);
 if ($actor['dataScope'] !== 'all') throw new RuntimeException('Explicit scope override was not preserved.');
+$rights = builtInRoleCatalog([])['sales_manager']['rights'];
+if (scopeSqlFor('l') !== "l.assigned_to IN ('manager')") throw new RuntimeException('Manager lead scope must remain personal.');
+if (scopeSqlFor('a', 'actor_id') !== '1') throw new RuntimeException('Non-lead scope must remain unchanged.');
+$actor = ['id' => 'rep', 'role' => 'sales_rep', 'dataScope' => 'all'];
+if (scopeSqlFor('l') !== "l.assigned_to IN ('rep')") throw new RuntimeException('Representative lead scope must remain personal.');
+$actor = ['id' => 'admin', 'role' => 'system_admin', 'dataScope' => 'all'];
+if (scopeSqlFor('l') !== '1') throw new RuntimeException('Administrator scope must remain unchanged.');
 echo "RBAC scope checks passed\n";

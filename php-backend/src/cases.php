@@ -382,7 +382,7 @@ function bulkLeads(array $body): array {
                 case 'restore': saveLead([], $row, null, null); break;
             }
             if (in_array($action, ['assign', 'stage', 'priority', 'entity', 'archive', 'restore'], true)) {
-                $after = lead($leadId);
+                $after = leadAfterAuthorizedMutation($leadId);
                 recordLeadHistory($row, $after, $actor['id']);
                 touchActivity($leadId);
             }

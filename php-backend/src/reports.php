@@ -412,7 +412,7 @@ function buildDetailedReport(bool $personalOnly): array {
             $tLeads = query(
                 "SELECT COUNT(*) leads, COALESCE(SUM(l.status='active'),0) active, COALESCE(SUM(l.status='won'),0) converted, COALESCE(SUM(l.status='lost'),0) lost
                  FROM leads l JOIN users m ON m.id=l.assigned_to
-                 WHERE m.team_id=? AND l.status!='archived' AND l.created_at>=? AND l.created_at<?",
+                 WHERE m.team_id=? AND l.status!='archived' AND l.created_at>=? AND l.created_at<? AND ".scopeSqlFor('l'),
                 [$t['id'], $start, $stop]
             )->fetch();
             $tActs = caseTableReady('user_activities')
@@ -456,8 +456,8 @@ function buildDetailedReport(bool $personalOnly): array {
     $personBreakdown = [];
     foreach ($people as $p) {
         $pLeads = query(
-            "SELECT COUNT(*) leads, COALESCE(SUM(status='active'),0) active, COALESCE(SUM(status='won'),0) converted, COALESCE(SUM(status='lost'),0) lost
-             FROM leads WHERE assigned_to=? AND status!='archived' AND created_at>=? AND created_at<?",
+            "SELECT COUNT(*) leads, COALESCE(SUM(l.status='active'),0) active, COALESCE(SUM(l.status='won'),0) converted, COALESCE(SUM(l.status='lost'),0) lost
+             FROM leads l WHERE l.assigned_to=? AND l.status!='archived' AND l.created_at>=? AND l.created_at<? AND ".scopeSqlFor('l'),
             [$p['id'], $start, $stop]
         )->fetch();
         $pActs = caseTableReady('user_activities')
