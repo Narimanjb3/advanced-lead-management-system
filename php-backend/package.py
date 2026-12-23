@@ -91,6 +91,7 @@ def build(output: Path, version: str, source_commit: str) -> Path:
         files[name] = (ROOT / name).read_bytes()
     files["docs/RELEASE-PROCESS.md"] = (ROOT / "docs/RELEASE-PROCESS.md").read_bytes()
     files["docs/UIUX-INTEGRATION-STATUS.md"] = (ROOT / "docs/UIUX-INTEGRATION-STATUS.md").read_bytes()
+    files["docs/CRM-FOLLOWUP-SMS-INTEGRATION.md"] = (ROOT / "docs/CRM-FOLLOWUP-SMS-INTEGRATION.md").read_bytes()
     files["checks/diagnose.sql"] = (BASE / "checks/diagnose.sql").read_bytes()
 
     metadata = {

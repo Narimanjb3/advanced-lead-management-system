@@ -1,7 +1,7 @@
 // Stage 4 integration tests: RBAC/teams/custom roles, safe deactivation & handover,
 // individual activities & daily reports, structured follow-ups, personal/management reports,
 // and integrated lead+assignee+followup Excel preview/commit.
-// DISPOSABLE DATABASE ONLY (crm_check). Requires migrations 001..006 and SAZACRM_TEST_DB_PASSWORD.
+// DISPOSABLE DATABASE ONLY (crm_check). Requires migrations 001..008 and SAZACRM_TEST_DB_PASSWORD.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -202,18 +202,36 @@ test('3. Individual activities with edit history + daily reports separated from 
 test('4. Follow-up workflow: overdue detection, duplicate prevention, completion, cancel, reassign with history', async () => {
   // Invalid Jalali date rejected
   await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'تاریخ بد', dueDate: '1405/13/40' }, status: 400 });
+  await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'روش نامعتبر', dueDate: '1406/05/14', contactMethod: 'sms' }, status: 400 });
 
-  // Create an overdue follow-up (past Jalali date 1400/01/01)
-  const overdueFup = await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری معوق آزمون', followupType: 'call', priority: 'فوری', dueDate: '1400/01/01' } });
+  // Create an overdue phone follow-up (past Jalali date 1400/01/01)
+  const overdueFup = await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری معوق آزمون', followupType: 'call', contactMethod: 'phone', priority: 'فوری', dueDate: '1400/01/01' } });
   ids.fupOverdue = overdueFup.data.data.id;
+  assert.equal(overdueFup.data.data.contactMethod, 'phone');
 
   // Duplicate follow-up rejected with 409
-  await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری معوق آزمون', followupType: 'call', priority: 'فوری', dueDate: '1400/01/01' }, status: 409 });
+  await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری معوق آزمون', followupType: 'call', contactMethod: 'phone', priority: 'فوری', dueDate: '1400/01/01' }, status: 409 });
+
+  // Historical rows can keep an unknown/null method; new in-person follow-ups remain filterable.
+  const legacyFup = await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری قدیمی بدون روش', dueDate: '1400/01/03' } });
+  ids.fupLegacy = legacyFup.data.data.id;
+  assert.equal(legacyFup.data.data.contactMethod, null);
+  const inPersonFup = await call(S.repA1, 'followups', { body: { leadId: ids.leadA, title: 'پیگیری حضوری آزمون', followupType: 'visit', contactMethod: 'in_person', dueDate: '1400/01/02' } });
+  ids.fupInPerson = inPersonFup.data.data.id;
+  assert.equal(inPersonFup.data.data.contactMethod, 'in_person');
 
   // Verify overdue bucket & effectiveStatus
   const overdueList = (await call(S.repA1, 'followups?bucket=overdue')).data;
   assert.ok(overdueList.data.some((f) => f.id === ids.fupOverdue && f.effectiveStatus === 'overdue' && f.isOverdue === true));
   assert.ok(overdueList.counts.overdue >= 1);
+  const legacyList = (await call(S.repA1, 'followups?method=unknown')).data;
+  assert.ok(legacyList.data.some((f) => f.id === ids.fupLegacy && f.contactMethod === null));
+  const inPersonList = (await call(S.repA1, 'followups?method=in_person&dueFrom=1400%2F01%2F02&dueTo=1400%2F01%2F02')).data;
+  assert.ok(inPersonList.data.some((f) => f.id === ids.fupInPerson));
+  await call(S.repA1, 'followups?dueFrom=1400%2F02%2F01&dueTo=1400%2F01%2F01', { status: 400 });
+  const searchedList = (await call(S.repA1, 'followups?q=%D8%B3%D8%B1%D9%86%D8%AE')).data;
+  assert.ok(searchedList.data.some((f) => f.leadId === ids.leadA));
+  await call(S.repB1, `followups?leadId=${ids.leadA}`, { status: 404 });
 
   // Reassign without reason fails (400); with reason by Manager A succeeds and records history
   await call(S.sysAdmin, `followups/${ids.fupOverdue}`, { method: 'PATCH', body: { ownerId: ids.repA2 }, status: 400 });
@@ -224,9 +242,12 @@ test('4. Follow-up workflow: overdue detection, duplicate prevention, completion
   // Complete follow-up with outcome + chained next follow-up
   const doneRes = await call(S.sysAdmin, `followups/${ids.fupOverdue}`, {
     method: 'PATCH',
-    body: { status: 'done', outcome: 'پیش‌فاکتور ارسال شد', nextAction: 'تماس تایید پیش‌فاکتور', nextDueDate: '1406/05/15' },
+    body: { status: 'done', outcome: 'پیش‌فاکتور ارسال شد', resultMethod: 'in_person', nextAction: 'تماس تایید پیش‌فاکتور', nextDueDate: '1406/05/15' },
   });
   assert.ok(doneRes.data.data.nextFollowupId, 'chained next follow-up must be created');
+  assert.equal(doneRes.data.data.resultMethod, 'in_person');
+  const doneHistory = (await call(S.sysAdmin, `followups/${ids.fupOverdue}/history`)).data.data;
+  assert.ok(doneHistory.some((h) => h.toContactMethod === 'phone' && h.toResultMethod === 'in_person'));
 
   // Cancel the chained follow-up with reason
   await call(S.sysAdmin, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled' }, status: 400 });

@@ -6,6 +6,7 @@
 .s4-tab { border: 1px solid #e3dff0; background: #fff; color: #55526a; border-radius: 10px; padding: 7px 13px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .s4-tab.is-active { background: var(--purple-light, #f0eafd); color: var(--purple, #7248e5); border-color: #d6c8fb; }
 .s4-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.s4-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; align-items: end; }
 .s4-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .s4-card { border: 1px solid #eae7f4; border-radius: 14px; padding: 14px 16px; background: #fff; display: grid; gap: 8px; min-width: 0; }
 .s4-card-soft { border: 1px solid #eae7f4; border-radius: 14px; padding: 14px 16px; background: #fcfbff; display: grid; gap: 10px; min-width: 0; }
@@ -32,6 +33,6 @@
 @media (max-width: 680px) {
   .s4-panel { padding-inline: 14px; padding-bottom: 16px; }
   .s4-panel > .panel-head { margin-inline: -14px; }
-  .s4-grid, .s4-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .s4-grid, .s4-grid-2, .s4-filter-grid { grid-template-columns: minmax(0, 1fr); }
   .s4-row > .btn { min-height: 40px; }
 }

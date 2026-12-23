@@ -8,6 +8,31 @@ declare(strict_types=1);
 
 const ALLOWED_FOLLOWUP_TYPES = ['call', 'message', 'meeting', 'quote', 'visit', 'other'];
 const ALLOWED_FOLLOWUP_STATUSES = ['scheduled', 'done', 'cancelled'];
+const ALLOWED_CONTACT_METHODS = ['phone', 'in_person'];
+
+function followupMethodSchemaReady(): bool {
+    static $ready = null;
+    global $db;
+    if ($ready !== null) return $ready;
+    try {
+        $followupColumns = $db->query('SHOW COLUMNS FROM followups')->fetchAll(PDO::FETCH_COLUMN, 0);
+        $historyColumns = $db->query('SHOW COLUMNS FROM followup_history')->fetchAll(PDO::FETCH_COLUMN, 0);
+        $ready = count(array_intersect(['contact_method', 'result_method'], $followupColumns)) === 2
+            && count(array_intersect(['from_contact_method', 'to_contact_method', 'from_result_method', 'to_result_method'], $historyColumns)) === 4;
+    } catch (Throwable) {
+        $ready = false;
+    }
+    return $ready;
+}
+
+function followupContactMethod(mixed $value, bool $required = false): ?string {
+    if ($value === null || $value === '') {
+        check(!$required, 400, 'روش انجام پیگیری را انتخاب کنید.');
+        return null;
+    }
+    check(is_string($value) && in_array($value, ALLOWED_CONTACT_METHODS, true), 400, 'روش پیگیری نامعتبر است.');
+    return $value;
+}
 
 function followupDedupeHash(string $leadId, string $dueDate, string $type, string $title): string {
     $norm = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $title) ?? ''));
@@ -40,6 +65,7 @@ function decorateFollowup(array $row, string $todayJalali): array {
 function listFollowups(): array {
     global $actor;
     check(caseTableReady('followups'), 503, 'جدول پیگیری‌های ساختاری (مهاجرت ۰۰۶) هنوز ایجاد نشده است.');
+    check(followupMethodSchemaReady(), 503, 'برای ثبت و نمایش روش پیگیری، مهاجرت ۰۰۸ را اجرا کنید.');
     $todayJalali = today();
     $where = [scopeSqlFor('l', 'assigned_to')];
     $args = [];
@@ -111,6 +137,31 @@ function listFollowups(): array {
         $where[] = 'f.followup_type=?';
         $args[] = $t;
     }
+    if (!empty($_GET['method'])) {
+        $method = (string) $_GET['method'];
+        check(in_array($method, [...ALLOWED_CONTACT_METHODS, 'unknown'], true), 400, 'روش پیگیری نامعتبر است.');
+        if ($method === 'unknown') $where[] = 'f.contact_method IS NULL';
+        else { $where[] = 'f.contact_method=?'; $args[] = $method; }
+    }
+    if (isset($_GET['dueFrom']) && trim((string) $_GET['dueFrom']) !== '') {
+        $dueFrom = validateJalaliOptional((string) $_GET['dueFrom']);
+        check($dueFrom !== null, 400);
+        $where[] = 'f.due_date>=?';
+        $args[] = $dueFrom;
+    } else $dueFrom = null;
+    if (isset($_GET['dueTo']) && trim((string) $_GET['dueTo']) !== '') {
+        $dueTo = validateJalaliOptional((string) $_GET['dueTo']);
+        check($dueTo !== null, 400);
+        check($dueFrom === null || $dueFrom <= $dueTo, 400, 'پایان بازه باید بعد از آغاز آن باشد.');
+        $where[] = 'f.due_date<=?';
+        $args[] = $dueTo;
+    }
+    if (isset($_GET['q']) && trim((string) $_GET['q']) !== '') {
+        $search = trim((string) $_GET['q']);
+        check(mb_strlen($search) >= 2 && mb_strlen($search) <= 120, 400, 'جست‌وجو باید بین ۲ تا ۱۲۰ نویسه باشد.');
+        $where[] = "CONCAT_WS(' ', l.full_name, l.company_name, l.mobile_phone, l.tracking_code) LIKE ?";
+        $args[] = '%'.$search.'%';
+    }
 
     $cond = implode(' AND ', $where);
     $total = (int) query("SELECT COUNT(*) FROM followups f JOIN leads l ON l.id=f.lead_id WHERE $cond", $args)->fetchColumn();
@@ -118,7 +169,7 @@ function listFollowups(): array {
     $rows = query(
         "SELECT f.id,f.lead_id leadId,l.full_name leadName,l.company_name companyName,l.mobile_phone mobilePhone,l.tracking_code trackingCode,
          f.owner_id ownerId,ou.name ownerName,f.created_by createdBy,cu.name createdByName,f.team_id teamId,t.name teamName,
-         f.title,f.description,f.followup_type followupType,f.priority,f.due_date dueDate,f.status,f.outcome,f.cancel_reason cancelReason,f.next_action nextAction,
+         f.title,f.description,f.followup_type followupType,f.contact_method contactMethod,f.priority,f.due_date dueDate,f.status,f.outcome,f.result_method resultMethod,f.cancel_reason cancelReason,f.next_action nextAction,
          IF(f.completed_at IS NULL, NULL, CONCAT(REPLACE(f.completed_at,' ','T'),'Z')) completedAt,
          IF(f.cancelled_at IS NULL, NULL, CONCAT(REPLACE(f.cancelled_at,' ','T'),'Z')) cancelledAt,
          CONCAT(REPLACE(f.created_at,' ','T'),'Z') createdAt,
@@ -159,6 +210,7 @@ function listFollowups(): array {
 function createFollowup(array $body): array {
     global $actor, $settings;
     check(caseTableReady('followups'), 503, 'جدول پیگیری‌های ساختاری (مهاجرت ۰۰۶) هنوز ایجاد نشده است.');
+    check(followupMethodSchemaReady(), 503, 'برای ثبت و نمایش روش پیگیری، مهاجرت ۰۰۸ را اجرا کنید.');
 
     $leadId = (string) ($body['leadId'] ?? '');
     check(validId($leadId), 400, 'شناسه پرونده نامعتبر است.');
@@ -170,6 +222,7 @@ function createFollowup(array $body): array {
     $description = trim((string) ($body['description'] ?? '')) ?: null;
     $type = (string) ($body['followupType'] ?? 'call');
     check(in_array($type, ALLOWED_FOLLOWUP_TYPES, true), 400, 'نوع پیگیری نامعتبر است.');
+    $contactMethod = followupContactMethod($body['contactMethod'] ?? null);
     $priority = (string) ($body['priority'] ?? 'متوسط');
     $allowedPriorities = $settings['config']['forms']['priorities'] ?? ['فوری', 'بالا', 'متوسط', 'پایین'];
     check(in_array($priority, $allowedPriorities, true), 400, 'اولویت پیگیری مجاز نیست.');
@@ -196,24 +249,25 @@ function createFollowup(array $body): array {
 
     $id = uuid();
     query(
-        'INSERT INTO followups(id,lead_id,owner_id,created_by,team_id,title,description,followup_type,priority,due_date,status,dedupe_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-        [$id, $leadId, $ownerId, $actor['id'], $teamId, $title, $description, $type, $priority, $dueDate, 'scheduled', $dedupe]
+        'INSERT INTO followups(id,lead_id,owner_id,created_by,team_id,title,description,followup_type,contact_method,priority,due_date,status,dedupe_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$id, $leadId, $ownerId, $actor['id'], $teamId, $title, $description, $type, $contactMethod, $priority, $dueDate, 'scheduled', $dedupe]
     );
     if (caseTableReady('followup_history')) {
-        query('INSERT INTO followup_history(id,followup_id,actor_id,event_type,to_owner_id,to_status,to_due_date,reason) VALUES(?,?,?,?,?,?,?,?)',
-            [uuid(), $id, $actor['id'], 'create', $ownerId, 'scheduled', $dueDate, 'ثبت پیگیری']);
+        query('INSERT INTO followup_history(id,followup_id,actor_id,event_type,to_owner_id,to_status,to_due_date,to_contact_method,reason) VALUES(?,?,?,?,?,?,?,?,?)',
+            [uuid(), $id, $actor['id'], 'create', $ownerId, 'scheduled', $dueDate, $contactMethod, 'ثبت پیگیری']);
     }
     if (!empty($body['syncLead']) || $lead['nextActionDate'] === null) {
         saveLead(['nextAction' => $title, 'nextActionDate' => $dueDate], $lead);
     }
     touchActivity($leadId);
     eventLog('followup.create', $leadId, "$dueDate:$title");
-    return ['message' => 'پیگیری ثبت شد.', 'deduped' => false, 'data' => ['id' => $id, 'leadId' => $leadId, 'ownerId' => $ownerId, 'dueDate' => $dueDate, 'status' => 'scheduled']];
+    return ['message' => 'پیگیری ثبت شد.', 'deduped' => false, 'data' => ['id' => $id, 'leadId' => $leadId, 'ownerId' => $ownerId, 'dueDate' => $dueDate, 'status' => 'scheduled', 'contactMethod' => $contactMethod]];
 }
 
 function updateFollowup(string $id, array $body): array {
     global $actor, $rights;
     check(caseTableReady('followups'), 503);
+    check(followupMethodSchemaReady(), 503, 'برای ثبت و نمایش روش پیگیری، مهاجرت ۰۰۸ را اجرا کنید.');
     check(validId($id), 400);
     $existing = query('SELECT * FROM followups WHERE id=?', [$id])->fetch();
     check((bool) $existing, 404, 'پیگیری یافت نشد.');
@@ -224,6 +278,8 @@ function updateFollowup(string $id, array $body): array {
     $dueDate = array_key_exists('dueDate', $body) ? validateJalaliOptional((string) $body['dueDate']) : (string) $existing['due_date'];
     check($dueDate !== null, 400, 'تاریخ سررسید معتبر نیست.');
     $ownerId = array_key_exists('ownerId', $body) ? (string) $body['ownerId'] : (string) ($existing['owner_id'] ?? '');
+    $contactMethod = array_key_exists('contactMethod', $body) ? followupContactMethod($body['contactMethod']) : ($existing['contact_method'] ?? null);
+    $resultMethod = array_key_exists('resultMethod', $body) ? followupContactMethod($body['resultMethod']) : ($existing['result_method'] ?? null);
     $reason = trim((string) ($body['reason'] ?? '')) ?: null;
 
     $ownerChanged = $ownerId !== '' && $ownerId !== ($existing['owner_id'] ?? '');
@@ -243,6 +299,7 @@ function updateFollowup(string $id, array $body): array {
 
     if ($status === 'done' && $existing['status'] !== 'done') {
         check($outcome !== null && mb_strlen($outcome) >= 2, 400, 'برای ثبت انجام پیگیری، نتیجه باید وارد شود.');
+        $resultMethod = followupContactMethod($body['resultMethod'] ?? null, true);
         $completedAt = isset($body['completedAt']) ? parseUtcMoment((string) $body['completedAt']) : gmdate('Y-m-d H:i:s');
     }
     if ($status === 'cancelled' && $existing['status'] !== 'cancelled') {
@@ -257,15 +314,16 @@ function updateFollowup(string $id, array $body): array {
     }
 
     query(
-        'UPDATE followups SET owner_id=?,team_id=?,due_date=?,status=?,outcome=?,completed_at=?,cancelled_at=?,cancel_reason=?,next_action=?,updated_at=NOW(3) WHERE id=?',
-        [$ownerId ?: $existing['owner_id'], $teamId, $dueDate, $status, $outcome, $completedAt, $cancelledAt, $cancelReason, $nextAction, $id]
+        'UPDATE followups SET owner_id=?,team_id=?,due_date=?,status=?,outcome=?,result_method=?,contact_method=?,completed_at=?,cancelled_at=?,cancel_reason=?,next_action=?,updated_at=NOW(3) WHERE id=?',
+        [$ownerId ?: $existing['owner_id'], $teamId, $dueDate, $status, $outcome, $resultMethod, $contactMethod, $completedAt, $cancelledAt, $cancelReason, $nextAction, $id]
     );
 
     if (caseTableReady('followup_history')) {
-        $event = $ownerChanged ? 'reassign' : ($status !== $existing['status'] ? "status.$status" : ($dueDate !== $existing['due_date'] ? 'reschedule' : 'edit'));
+        $methodChanged = $contactMethod !== ($existing['contact_method'] ?? null) || $resultMethod !== ($existing['result_method'] ?? null);
+        $event = $ownerChanged ? 'reassign' : ($status !== $existing['status'] ? "status.$status" : ($dueDate !== $existing['due_date'] ? 'reschedule' : ($methodChanged ? 'method.update' : 'edit')));
         query(
-            'INSERT INTO followup_history(id,followup_id,actor_id,event_type,from_owner_id,to_owner_id,from_status,to_status,from_due_date,to_due_date,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-            [uuid(), $id, $actor['id'], $event, $existing['owner_id'], $ownerId ?: $existing['owner_id'], $existing['status'], $status, $existing['due_date'], $dueDate, $reason ?: $cancelReason ?: $outcome]
+            'INSERT INTO followup_history(id,followup_id,actor_id,event_type,from_owner_id,to_owner_id,from_status,to_status,from_due_date,to_due_date,from_contact_method,to_contact_method,from_result_method,to_result_method,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [uuid(), $id, $actor['id'], $event, $existing['owner_id'], $ownerId ?: $existing['owner_id'], $existing['status'], $status, $existing['due_date'], $dueDate, $existing['contact_method'] ?? null, $contactMethod, $existing['result_method'] ?? null, $resultMethod, $reason ?: $cancelReason ?: $outcome]
         );
     }
 
@@ -278,6 +336,7 @@ function updateFollowup(string $id, array $body): array {
             'ownerId' => $ownerId ?: ($existing['owner_id'] ?: $actor['id']),
             'title' => $nextTitle,
             'followupType' => $existing['followup_type'],
+            'contactMethod' => $body['nextContactMethod'] ?? $contactMethod,
             'priority' => $existing['priority'],
             'dueDate' => (string) $body['nextDueDate'],
             'syncLead' => true,
@@ -290,11 +349,12 @@ function updateFollowup(string $id, array $body): array {
 
     touchActivity($existing['lead_id']);
     eventLog('followup.update', $existing['lead_id'], "$status:$id");
-    return ['message' => 'پیگیری به‌روزرسانی شد.', 'data' => ['id' => $id, 'status' => $status, 'dueDate' => $dueDate, 'nextFollowupId' => $nextFollowupId]];
+    return ['message' => 'پیگیری به‌روزرسانی شد.', 'data' => ['id' => $id, 'status' => $status, 'dueDate' => $dueDate, 'contactMethod' => $contactMethod, 'resultMethod' => $resultMethod, 'nextFollowupId' => $nextFollowupId]];
 }
 
 function followupHistory(string $id): array {
     check(caseTableReady('followups') && caseTableReady('followup_history'), 503);
+    check(followupMethodSchemaReady(), 503, 'برای نمایش تاریخچه روش پیگیری، مهاجرت ۰۰۸ را اجرا کنید.');
     check(validId($id), 400);
     $fup = query('SELECT lead_id FROM followups WHERE id=?', [$id])->fetch();
     check((bool) $fup, 404, 'پیگیری یافت نشد.');
@@ -302,6 +362,7 @@ function followupHistory(string $id): array {
     $rows = query(
         "SELECT h.id,h.event_type eventType,au.name actorName,fu.name fromOwnerName,tu.name toOwnerName,
          h.from_status fromStatus,h.to_status toStatus,h.from_due_date fromDueDate,h.to_due_date toDueDate,
+         h.from_contact_method fromContactMethod,h.to_contact_method toContactMethod,h.from_result_method fromResultMethod,h.to_result_method toResultMethod,
          h.reason,CONCAT(REPLACE(h.created_at,' ','T'),'Z') createdAt
          FROM followup_history h
          LEFT JOIN users au ON au.id=h.actor_id
