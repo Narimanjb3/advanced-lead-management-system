@@ -42,6 +42,7 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
   const [page, setPage] = useState(1);
 
   const [leadId, setLeadId] = useState("");
+  const [leadLookup, setLeadLookup] = useState("");
   const [ownerId, setOwnerId] = useState(session.user.id);
   const [title, setTitle] = useState("");
   const [followupType, setFollowupType] = useState("call");
@@ -53,6 +54,8 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
   const [methodFilter, setMethodFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [ownerFilter, setOwnerFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const [sort, setSort] = useState("due");
   const [leadSearch, setLeadSearch] = useState("");
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
@@ -64,17 +67,21 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
   const [cancelFor, setCancelFor] = useState<FollowupRow | null>(null);
   const [cancelReason, setCancelReason] = useState("");
 
-  const leadsRes = useRemote<ListResult>(phpMode ? "/api/leads?limit=50" : null, bump);
+  const leadLookupParams = new URLSearchParams({ limit: "50" });
+  if (leadLookup.trim()) leadLookupParams.set("search", leadLookup.trim());
+  const leadsRes = useRemote<ListResult>(phpMode ? `/api/leads?${leadLookupParams}` : null, bump, leadLookup.trim() ? 200 : 0);
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({ bucket, limit: "30", page: String(page) });
     if (methodFilter) params.set("method", methodFilter);
     if (statusFilter) params.set("status", statusFilter);
     if (ownerFilter) params.set("ownerId", ownerFilter);
+    if (priorityFilter) params.set("priority", priorityFilter);
+    params.set("sort", sort);
     if (leadSearch.trim().length >= 2) params.set("q", leadSearch.trim());
     if (dueFrom) params.set("dueFrom", dueFrom);
     if (dueTo) params.set("dueTo", dueTo);
     return `/api/followups?${params.toString()}`;
-  }, [bucket, page, methodFilter, statusFilter, ownerFilter, leadSearch, dueFrom, dueTo]);
+  }, [bucket, page, methodFilter, statusFilter, ownerFilter, priorityFilter, sort, leadSearch, dueFrom, dueTo]);
   const listRes = useRemote<FollowupResponse>(phpMode ? listUrl : null, bump, leadSearch.trim().length >= 2 ? 200 : 0);
   const histRes = useRemote<{ data: FollowupHistoryRow[] }>(phpMode && historyFor ? `/api/followups/${historyFor}/history` : null, bump);
 
@@ -145,13 +152,13 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
   };
 
   const clearFilters = () => {
-    setMethodFilter(""); setStatusFilter(""); setOwnerFilter(""); setLeadSearch(""); setDueFrom(""); setDueTo(""); setPage(1);
+    setMethodFilter(""); setStatusFilter(""); setOwnerFilter(""); setPriorityFilter(""); setSort("due"); setLeadSearch(""); setDueFrom(""); setDueTo(""); setPage(1);
   };
   const leads: Lead[] = leadsRes.data?.data ?? [];
   const counts = listRes.data?.counts;
   const activeUsers = team.filter((u) => u.status === "active");
   const methodText = (value: string | null | undefined) => value ? (methodLabels[value] || value) : "نامشخص";
-  const filtersActive = Boolean(methodFilter || statusFilter || ownerFilter || leadSearch.trim() || dueFrom || dueTo);
+  const filtersActive = Boolean(methodFilter || statusFilter || ownerFilter || priorityFilter || sort !== "due" || leadSearch.trim() || dueFrom || dueTo);
   const searchTooShort = leadSearch.trim().length === 1;
 
   return <section className="panel s4-panel" aria-label="کارتابل ساختاری پیگیری‌ها">
@@ -172,7 +179,10 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
       <div className="s4-card-soft">
         <h4><Plus size={16}/> ثبت پیگیری جدید</h4>
         <form className="s4-form" onSubmit={create}>
+          <label className="field">جست‌وجوی پرونده<input className="input" type="search" value={leadLookup} onChange={(e) => { setLeadLookup(e.target.value); setLeadId(""); }} placeholder="نام، شماره، شرکت یا کد رهگیری"/></label>
           <label className="field">پرونده مرتبط<select className="input" value={leadId} onChange={(e) => setLeadId(e.target.value)} required><option value="">انتخاب پرونده…</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.fullName} {l.trackingCode ? `(${l.trackingCode})` : ""}</option>)}</select></label>
+          {leadsRes.error && <Failure message={leadsRes.error} retry={leadsRes.reload}/>}
+          {!leadsRes.error && leadsRes.data && leads.length === 0 && <p>پرونده‌ای برای عبارت جست‌وجو پیدا نشد.</p>}
           <label className="field">عنوان پیگیری<input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="مثلاً تماس پیگیری پیش‌فاکتور"/></label>
           <div className="s4-grid">
             <label className="field">نوع<select className="input" value={followupType} onChange={(e) => setFollowupType(e.target.value)}>{Object.entries(typeLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -195,6 +205,8 @@ export function FollowupWorkbench({ session, team, openLead, toast }: { session:
           <label className="field">روش<select className="input" value={methodFilter} onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}><option value="">همه روش‌ها</option><option value="phone">تلفنی</option><option value="in_person">حضوری</option><option value="unknown">نامشخص</option></select></label>
           <label className="field">وضعیت<select className="input" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}><option value="">همه وضعیت‌ها</option><option value="scheduled">برنامه‌ریزی‌شده</option><option value="overdue">معوق</option><option value="done">انجام‌شده</option><option value="cancelled">لغوشده</option></select></label>
           <label className="field">مسئول<select className="input" value={ownerFilter} onChange={(e) => { setOwnerFilter(e.target.value); setPage(1); }}><option value="">همه مسئولان مجاز</option>{activeUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+          <label className="field">اولویت<select className="input" value={priorityFilter} onChange={(e) => { setPriorityFilter(e.target.value); setPage(1); }}><option value="">همه اولویت‌ها</option>{["فوری", "بالا", "متوسط", "پایین"].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="field">ترتیب نمایش<select className="input" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}><option value="due">سررسید</option><option value="priority">اولویت</option><option value="newest">جدیدترین</option><option value="status">وضعیت</option></select></label>
           <label className="field">از سررسید<JalaliPicker value={dueFrom} onChange={(value) => { setDueFrom(value); setPage(1); }} disabled={busy}/></label>
           <label className="field">تا سررسید<JalaliPicker value={dueTo} onChange={(value) => { setDueTo(value); setPage(1); }} disabled={busy}/></label>
         </div>

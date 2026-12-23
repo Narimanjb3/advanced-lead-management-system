@@ -6,6 +6,7 @@ import Shell, { allowed, views, type View } from "@/components/dot/Shell";
 import { ForgotPasswordPanel } from "@/components/dot/AuthRecovery";
 import DashboardView from "@/components/dot/Dashboard";
 import LeadWorkspace from "@/components/dot/LeadWorkspace";
+import { SmsCenter } from "@/components/dot/SmsCenter";
 import { Dossier, FollowupDialog, LeadForm } from "@/components/dot/LeadDialogs";
 import { DataExport, DataUpload } from "@/components/dot/DataWorkspace";
 import { ControlView, ReportsView } from "@/components/dot/Management";
@@ -105,6 +106,7 @@ export default function Page() {
       {view === "home" ? <DashboardView dashboard={stats.data} error={stats.error} retry={stats.reload} session={session} newLead={newLead} leadList={leadList} dueList={dueList} importData={() => go("import")} openLead={openLead}/> :
         !session ? <section className="panel"><Loading/></section> : !canSee ? <section className="panel"><Empty title="این بخش برای نقش فعلی در دسترس نیست" text="می‌توانید نمای کلی یا پرونده‌های در دسترس خود را باز کنید." icon={<ShieldCheck size={24}/>} action={<Button onClick={() => go("home")}>بازگشت به داشبورد</Button>}/></section> :
         view === "leads" || view === "followups" ? <LeadWorkspace key={`${profile}-${view}-${route.params}`} mode={view} initial={new URLSearchParams(route.params)} revision={revision} session={session} team={members} summary={stats.data?.summary} openLead={openLead} logCall={(lead) => setLayer({ type: "follow", lead })} newLead={newLead} refresh={refresh} toast={toast}/> :
+        view === "sms" ? <SmsCenter session={session} toast={toast}/> :
         view === "import" || view === "sync" ? <DataUpload key={`${profile}-${view}`} mode={view} revision={revision} refresh={refresh} toast={toast} canInsert={session.rights.import}/> :
         view === "export" ? <DataExport key={profile} team={members} revision={revision} refresh={refresh} toast={toast}/> :
         view === "reports" ? <ReportsView key={profile} dashboard={stats.data} session={session} team={members} teamLoading={team.loading} teamError={team.error} reloadTeam={team.reload} revision={revision} openLead={openLead} openStage={(stage) => go("leads", { stage })} filterTeam={(assignedTo) => go("leads", { assignedTo })}/> :

@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, History, House, LayoutDashboard, Menu, PanelRightClose, PanelRightOpen, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, History, House, LayoutDashboard, Menu, MessageSquare, PanelRightClose, PanelRightOpen, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { faNumber } from "@/lib/jalali";
 import { cleanName, roles, type Session } from "@/types/crm";
 import { Avatar, Brand, IconButton } from "./ui";
 
-export type View = "home" | "leads" | "followups" | "import" | "sync" | "export" | "reports" | "control";
+export type View = "home" | "leads" | "followups" | "sms" | "import" | "sync" | "export" | "reports" | "control";
 export const views: Record<View, { text: string; icon: LucideIcon; group: string }> = {
   home: { text: "نمای کلی", icon: LayoutDashboard, group: "فضای کاری" },
   leads: { text: "پرونده‌های لید", icon: ContactRound, group: "فضای کاری" },
   followups: { text: "مرکز پیگیری", icon: CalendarClock, group: "فضای کاری" },
+  sms: { text: "مرکز پیامک", icon: MessageSquare, group: "فضای کاری" },
   import: { text: "ورود اکسل", icon: FileUp, group: "مدیریت داده‌ها" },
   sync: { text: "به‌روزرسانی اکسل", icon: DatabaseBackup, group: "مدیریت داده‌ها" },
   export: { text: "خروجی اکسل", icon: FileDown, group: "مدیریت داده‌ها" },

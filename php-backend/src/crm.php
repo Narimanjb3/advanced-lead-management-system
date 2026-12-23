@@ -10,12 +10,13 @@ require __DIR__.'/cases.php';
 require __DIR__.'/activities.php';
 require __DIR__.'/followups.php';
 require __DIR__.'/excel_integrated.php';
+require __DIR__.'/sms.php';
 function validId($value):bool {
     return is_string($value) && preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/Di',$value);
 }
 function crm():array {
     global $actor,$settings,$rights,$method,$path,$body;
-    foreach (['rbacDispatch', 'activitiesDispatch', 'followupsDispatch', 'excelIntegratedDispatch', 'caseDispatch'] as $handler) {
+    foreach (['rbacDispatch', 'activitiesDispatch', 'followupsDispatch', 'excelIntegratedDispatch', 'smsDispatch', 'caseDispatch'] as $handler) {
         $handled = $handler($method, $path, $body);
         if ($handled !== null) return $handled;
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarDays, CheckSquare, ChevronDown, CircleAlert, Clock3, Columns3, ContactRound, FileDown, List, MousePointer2, Phone, PhoneCall, Plus, RefreshCw, Search, SlidersHorizontal, UserRound, UserRoundCheck, X, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarDays, CheckSquare, ChevronDown, CircleAlert, Clock3, Columns3, ContactRound, FileDown, List, MessageSquare, MousePointer2, Phone, PhoneCall, Plus, RefreshCw, Search, SlidersHorizontal, UserRound, UserRoundCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { dialPhone, faNumber, formatJalaliDate, toPersianDigits } from "@/lib/jalali";
 import { cleanName, entityLabel, entityTypes, exportColumns, fieldLabel, leadTitle, stageLabel, type Lead, type ListResult, type Session, type Summary, type User } from "@/types/crm";
@@ -8,6 +8,7 @@ import { DateBadge } from "./Dashboard";
 import { Avatar, Badge, Button, Empty, Failure, Heading, IconButton, Loading, Modal, Pager, Stage, fileDownload, json, reason, request, useRemote, type OnToast } from "./ui";
 import { SavedViews } from "./SavedViews";
 import { FollowupWorkbench } from "./FollowupWorkbench";
+import { SmsComposer } from "./SmsCenter";
 
 type Props = { mode: "leads" | "followups"; initial: URLSearchParams; revision: number; session: Session; team: User[]; summary?: Summary; openLead: (id: string) => void; logCall: (lead: Lead) => void; newLead: () => void; refresh: () => void; toast: OnToast };
 const queues = [
@@ -58,6 +59,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const [sweep, setSweep] = useState<number | null>(null);
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
   const [batch, setBatch] = useState<{ action: string; ids: string[]; filters?: string } | null>(null);
+  const [smsLead, setSmsLead] = useState<Lead | null>(null);
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: String(size) });
@@ -127,6 +129,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const actions = (lead: Lead) => <div className="row-icons">
     {archive ? (session.rights.archive && <IconButton label="بازیابی پرونده" onClick={() => setBatch({ action: "restore", ids: [lead.id] })}><ArchiveRestore size={16}/></IconButton>) : <>
       {phone(lead) && <a className="icon-btn direct-call" title="تماس مستقیم" aria-label={`تماس مستقیم با ${leadTitle(lead)}`} href={`tel:${phone(lead)}`}><Phone size={15}/></a>}
+      {lead.mobilePhone && <IconButton label="آماده‌سازی پیامک" onClick={() => setSmsLead(lead)}><MessageSquare size={16}/></IconButton>}
       <IconButton className="log-call" label="ثبت گزارش پیگیری" onClick={() => logCall(lead)}><PhoneCall size={16}/></IconButton>
       {session.rights.archive && !followups && <IconButton className="archive-icon" label="بایگانی پرونده" onClick={() => setBatch({ action: "archive", ids: [lead.id] })}><Archive size={16}/></IconButton>}
     </>}
@@ -205,6 +208,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
       {data && <Pager {...data.pagination} onPage={setPage}/>}
     </section>
     {batch && <BatchModal key={`${batch.action}-${batch.ids.length}`} batch={batch} team={assignees} stageList={stageList} priorityList={priorityList} scope={scopeFilters} whole={total > selected.length} close={() => setBatch(null)} done={(message) => { setBatch(null); setSelected([]); toast(message); refresh(); }}/ >}
+    {smsLead && <SmsComposer lead={smsLead} close={() => setSmsLead(null)}/>}
   </div>;
 }
 

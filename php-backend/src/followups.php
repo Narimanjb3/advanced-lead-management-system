@@ -159,11 +159,19 @@ function listFollowups(): array {
     if (isset($_GET['q']) && trim((string) $_GET['q']) !== '') {
         $search = trim((string) $_GET['q']);
         check(mb_strlen($search) >= 2 && mb_strlen($search) <= 120, 400, 'جست‌وجو باید بین ۲ تا ۱۲۰ نویسه باشد.');
-        $where[] = "CONCAT_WS(' ', l.full_name, l.company_name, l.mobile_phone, l.tracking_code) LIKE ?";
+        $where[] = "CONCAT_WS(' ', l.full_name, l.company_name, l.mobile_phone, l.tracking_code, f.title) LIKE ?";
         $args[] = '%'.$search.'%';
     }
 
     $cond = implode(' AND ', $where);
+    $sorts = [
+        'due' => "FIELD(f.status,'scheduled','done','cancelled'), f.due_date ASC, f.updated_at DESC, f.id ASC",
+        'priority' => "FIELD(f.priority,'فوری','بالا','متوسط','پایین'), f.due_date ASC, f.id ASC",
+        'newest' => 'f.created_at DESC, f.id DESC',
+        'status' => "FIELD(f.status,'scheduled','done','cancelled'), f.due_date ASC, f.id ASC",
+    ];
+    $sort = $_GET['sort'] ?? 'due';
+    check(is_string($sort) && isset($sorts[$sort]), 400, 'ترتیب نمایش نامعتبر است.');
     $total = (int) query("SELECT COUNT(*) FROM followups f JOIN leads l ON l.id=f.lead_id WHERE $cond", $args)->fetchColumn();
     [$pagination, $limit] = paging($total);
     $rows = query(
@@ -180,7 +188,7 @@ function listFollowups(): array {
          LEFT JOIN users cu ON cu.id=f.created_by
          LEFT JOIN teams t ON t.id=f.team_id
          WHERE $cond
-         ORDER BY FIELD(f.status,'scheduled','done','cancelled'), f.due_date ASC, f.updated_at DESC $limit",
+         ORDER BY {$sorts[$sort]} $limit",
         $args
     )->fetchAll();
 

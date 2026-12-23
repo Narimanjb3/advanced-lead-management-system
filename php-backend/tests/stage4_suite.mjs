@@ -228,6 +228,11 @@ test('4. Follow-up workflow: overdue detection, duplicate prevention, completion
   assert.ok(legacyList.data.some((f) => f.id === ids.fupLegacy && f.contactMethod === null));
   const inPersonList = (await call(S.repA1, 'followups?method=in_person&dueFrom=1400%2F01%2F02&dueTo=1400%2F01%2F02')).data;
   assert.ok(inPersonList.data.some((f) => f.id === ids.fupInPerson));
+  const titleList = (await call(S.repA1, 'followups?q='+encodeURIComponent('پیگیری حضوری آزمون')+'&sort=priority')).data;
+  assert.ok(titleList.data.some((f) => f.id === ids.fupInPerson));
+  const priorityList = (await call(S.repA1, 'followups?priority='+encodeURIComponent('فوری'))).data;
+  assert.ok(priorityList.data.some((f) => f.id === ids.fupOverdue));
+  await call(S.repA1, 'followups?sort=invalid', { status: 400 });
   await call(S.repA1, 'followups?dueFrom=1400%2F02%2F01&dueTo=1400%2F01%2F01', { status: 400 });
   const searchedList = (await call(S.repA1, 'followups?q=%D8%B3%D8%B1%D9%86%D8%AE')).data;
   assert.ok(searchedList.data.some((f) => f.leadId === ids.leadA));
