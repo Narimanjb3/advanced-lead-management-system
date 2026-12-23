@@ -14,3 +14,4 @@ php-backend/storage/
 *.sql.gz
 *.pem
 *.key
+__pycache__/

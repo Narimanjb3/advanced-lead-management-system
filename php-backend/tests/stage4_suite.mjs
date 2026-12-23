@@ -96,12 +96,21 @@ test('1. RBAC: 4 primary roles, teams, and custom role creation & enforcement', 
   const sysAdminRecord = (await call(S.sysAdmin, 'users')).data.data.find((user) => user.id === ids.sysAdmin);
   assert.equal(sysAdminRecord.role, 'system_admin');
   assert.equal(sysAdminRecord.roleScope, null);
+  const effectiveRepAccess = (await call(S.sysAdmin, `users/${ids.repA1}/effective-access`)).data.data;
+  assert.equal(effectiveRepAccess.user.id, ids.repA1);
+  assert.equal(effectiveRepAccess.scope.effective, 'self');
+  assert.equal(effectiveRepAccess.permissions.edit.granted, true);
+  assert.equal(effectiveRepAccess.permissions.assign.granted, false);
+  assert.equal(effectiveRepAccess.leadAccessPolicy, 'direct_assignment_only');
+  await call(S.gm, `users/${ids.repA1}/effective-access`, { status: 403 });
 
   // system_admin can manage teams & custom roles; general_manager can view reports & manage teams, NOT create users/roles
   const teamA = await call(S.sysAdmin, 'teams', { body: { name: `تیم الف ${suffix}`, unitName: 'فروش غرب', managerUserId: ids.mgrA } });
   const teamB = await call(S.sysAdmin, 'teams', { body: { name: `تیم ب ${suffix}`, unitName: 'فروش شرق', managerUserId: ids.mgrB } });
   ids.teamA = teamA.data.data.id;
   ids.teamB = teamB.data.data.id;
+  await call(S.sysAdmin, 'teams', { method: 'PATCH', body: { id: ids.teamA, name: `تیم الف ویرایش ${suffix}`, unitName: 'فروش غرب', managerUserId: ids.mgrA, status: 'active' } });
+  assert.equal((await call(S.sysAdmin, 'teams')).data.data.find((team) => team.id === ids.teamA)?.name, `تیم الف ویرایش ${suffix}`);
 
   // Assign members to teams with manager hierarchy
   for (const [k, teamId, managerId] of [
@@ -163,15 +172,21 @@ test('2. Team isolation: Manager A cannot see, edit, assign or report on Team B'
   S.repA1 = await login(accounts.repA1);
   S.repB1 = await login(accounts.repB1);
 
+  await call(S.mgrA, 'teams', { method: 'PATCH', body: { id: ids.teamA, name: `تیم غیرمجاز ${suffix}`, unitName: 'فروش غرب', managerUserId: ids.mgrA, status: 'active' }, status: 403 });
+
   const leadA = await call(S.mgrA, 'leads', { body: { fullName: 'سرنخ تیم الف', mobilePhone: uniqueMobile(), assignedTo: ids.repA1, leadSource: 'وب‌سایت', contactStage: 'تماس اولیه' } });
   const leadB = await call(S.mgrB, 'leads', { body: { fullName: 'سرنخ تیم ب', mobilePhone: uniqueMobile(), assignedTo: ids.repB1, leadSource: 'معرفی', contactStage: 'تماس اولیه' } });
   ids.leadA = leadA.data.data.id;
   ids.leadB = leadB.data.data.id;
 
-  const richLead = (await call(S.mgrA, 'leads', { body: { fullName: 'فیلتر پیشرفته آزمون', mobilePhone: uniqueMobile(), assignedTo: ids.repA1, neededProduct: 'پروفیل آلومینیوم', projectAddress: 'تهران، خیابان نمونه' } })).data.data;
+  const richLead = (await call(S.mgrA, 'leads', { body: { fullName: 'فیلتر پیشرفته آزمون', mobilePhone: uniqueMobile(), assignedTo: ids.repA1, neededProduct: 'پروفیل آلومینیوم', projectAddress: 'تهران، خیابان نمونه', position: 'مدیر خرید', companyAddress: 'تهران، منطقه نمونه', projectStage: 'در حال ساخت', projectUsage: 'تجاری', floorsCount: '۱۲', unitsCount: '۴۸', areaSqm: '۳۲۰۰', paymentTerms: 'مرحله‌ای', description: 'شرح فیلتر آزمون', nextAction: 'ارسال پیش‌فاکتور' } })).data.data;
+  ids.richLead = richLead.id;
   const advancedFilter = encodeURIComponent(JSON.stringify({ join: 'and', groups: [{ join: 'and', rules: [
     { field: 'neededProduct', operator: 'contains', value: 'آلومینیوم' },
     { field: 'projectAddress', operator: 'contains', value: 'تهران' },
+    { field: 'projectStage', operator: 'eq', value: 'در حال ساخت' },
+    { field: 'position', operator: 'contains', value: 'خرید' },
+    { field: 'floorsCount', operator: 'eq', value: '۱۲' },
   ] }] }));
   const filtered = (await call(S.repA1, `leads?filter=${advancedFilter}`)).data;
   assert.ok(filtered.data.some((lead) => lead.id === richLead.id), 'advanced product/address filters must execute on the scoped server query');
@@ -306,6 +321,15 @@ test('4. Follow-up workflow: overdue detection, duplicate prevention, completion
   assert.equal(doneRes.data.data.resultMethod, 'in_person');
   const doneHistory = (await call(S.sysAdmin, `followups/${ids.fupOverdue}/history`)).data.data;
   assert.ok(doneHistory.some((h) => h.toContactMethod === 'phone' && h.toResultMethod === 'in_person'));
+
+  const filterFollowup = await call(S.sysAdmin, 'followups', { body: { leadId: ids.richLead, ownerId: ids.repA1, title: 'فیلتر آخرین پیگیری آزمون', followupType: 'call', contactMethod: 'phone', dueDate: '1406/05/16' } });
+  await call(S.sysAdmin, `followups/${filterFollowup.data.data.id}`, { method: 'PATCH', body: { status: 'done', outcome: 'Arena بررسی شد', resultMethod: 'phone' } });
+  const lastFollowupFilter = encodeURIComponent(JSON.stringify({ join: 'and', groups: [{ join: 'and', rules: [
+    { field: 'lastFollowupMethod', operator: 'eq', value: 'phone' },
+    { field: 'lastFollowupOutcome', operator: 'contains', value: 'Arena بررسی' },
+  ] }] }));
+  const lastFollowupMatches = (await call(S.repA1, `leads?filter=${lastFollowupFilter}`)).data;
+  assert.ok(lastFollowupMatches.data.some((lead) => lead.id === ids.richLead), 'last follow-up method/outcome filters must use the newest follow-up on a scoped server query');
 
   // Cancel the chained follow-up with reason
   await call(S.sysAdmin, `followups/${doneRes.data.data.nextFollowupId}`, { method: 'PATCH', body: { status: 'cancelled' }, status: 400 });

@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
 
 
-def build(output: Path, version: str, source_commit: str) -> Path:
+def build(output: Path, version: str, source_commit: str, allow_dirty_candidate: bool = False) -> Path:
     output = output.expanduser().resolve()
     if output.exists():
         raise SystemExit(f"Refusing to overwrite existing package: {output}")
@@ -39,7 +39,7 @@ def build(output: Path, version: str, source_commit: str) -> Path:
         raise SystemExit("A working Git checkout is required to build a traceable release") from error
     if current_commit != source_commit:
         raise SystemExit(f"Requested source commit {source_commit} does not match checkout {current_commit}")
-    if dirty.strip():
+    if dirty.strip() and not allow_dirty_candidate:
         raise SystemExit("Refusing to package a dirty Git checkout; commit or remove intended changes first")
 
     export = ROOT / "out"
@@ -92,13 +92,22 @@ def build(output: Path, version: str, source_commit: str) -> Path:
     files["docs/RELEASE-PROCESS.md"] = (ROOT / "docs/RELEASE-PROCESS.md").read_bytes()
     files["docs/UIUX-INTEGRATION-STATUS.md"] = (ROOT / "docs/UIUX-INTEGRATION-STATUS.md").read_bytes()
     files["docs/CRM-FOLLOWUP-SMS-INTEGRATION.md"] = (ROOT / "docs/CRM-FOLLOWUP-SMS-INTEGRATION.md").read_bytes()
+    files["docs/CRM-ALPHA15-CANDIDATE.md"] = (ROOT / "docs/CRM-ALPHA15-CANDIDATE.md").read_bytes()
     files["docs/PHONE-SMS-UPDATE.md"] = (ROOT / "docs/PHONE-SMS-UPDATE.md").read_bytes()
     files["checks/diagnose.sql"] = (BASE / "checks/diagnose.sql").read_bytes()
 
+    source_snapshot = hashlib.sha256()
+    for name, data in sorted(files.items()):
+        source_snapshot.update(name.encode("utf-8"))
+        source_snapshot.update(b"\0")
+        source_snapshot.update(hashlib.sha256(data).hexdigest().encode("ascii"))
+        source_snapshot.update(b"\n")
     metadata = {
         "application": "SAZA CRM",
         "version": version.removeprefix("v"),
         "source_commit": source_commit,
+        "source_state": "local-uncommitted-candidate" if dirty.strip() else "clean-commit",
+        "source_snapshot_sha256": source_snapshot.hexdigest(),
         "package_type": "shared-hosting-php",
         "database_migrations_included": False,
         "build_mode": "SAZACRM_STATIC_EXPORT=1",
@@ -129,8 +138,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "hosting-package.zip")
     parser.add_argument("--version", required=True)
     parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--allow-dirty-candidate", action="store_true", help="Package the current working tree as an explicitly uncommitted candidate")
     args = parser.parse_args()
-    print(build(args.output, args.version, args.source_commit))
+    print(build(args.output, args.version, args.source_commit, args.allow_dirty_candidate))
 
 
 if __name__ == "__main__":

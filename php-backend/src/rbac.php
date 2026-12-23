@@ -250,6 +250,10 @@ function rbacDispatch(string $method, string $path, array $body): ?array {
     if ($path === '/api/access-audit' && $method === 'GET') {
         return listAccessAudit(null);
     }
+    if (preg_match('#^/api/users/([^/]+)/effective-access$#D', $path, $m)) {
+        check($method === 'GET', 405);
+        return effectiveUserAccess($m[1]);
+    }
     if (preg_match('#^/api/users/([^/]+)/deactivate$#D', $path, $m)) {
         check($method === 'POST', 405);
         return deactivateUserWithHandover($m[1], $body);
@@ -259,6 +263,35 @@ function rbacDispatch(string $method, string $path, array $body): ?array {
         return listAccessAudit($m[1]);
     }
     return null;
+}
+
+function effectiveUserAccess(string $userId): array {
+    global $actor, $rights, $settings;
+    check(!empty($rights['users']) || !empty($rights['manage']), 403, 'دسترسی مشاهده دسترسی مؤثر اعضا را ندارید.');
+    check(validId($userId), 400, 'شناسه کاربر معتبر نیست.');
+    $user = query('SELECT id,name,role,status,team_id teamId,manager_id managerId,role_scope roleScope FROM users WHERE id=?', [$userId])->fetch();
+    check((bool) $user && userInActorScope($userId), 404, 'عضو قابل دسترسی پیدا نشد.');
+
+    $effective = ['id' => (string) $user['id'], 'role' => (string) $user['role']];
+    $permissions = resolveAccess($effective, $settings);
+    $catalog = builtInRoleCatalog($settings);
+    $source = isset($catalog[$user['role']]) ? 'built_in_role' : 'custom_role';
+    $permissionRows = [];
+    foreach ($permissions as $key => $granted) {
+        $permissionRows[$key] = ['granted' => (bool) $granted, 'source' => $source];
+    }
+    return ['data' => [
+        'user' => ['id' => $user['id'], 'name' => $user['name'], 'role' => $user['role'], 'status' => $user['status']],
+        'scope' => [
+            'effective' => $effective['dataScope'],
+            'override' => $user['roleScope'] ?: null,
+            'source' => $user['roleScope'] ? 'user_scope_override' : $source,
+            'teamId' => $user['teamId'] ?: null,
+            'managerId' => $user['managerId'] ?: null,
+        ],
+        'permissions' => $permissionRows,
+        'leadAccessPolicy' => in_array($user['role'], ['sales_manager', 'sales_rep'], true) ? 'direct_assignment_only' : 'effective_scope',
+    ]];
 }
 
 function managerChainIsAcyclic(string $userId, ?string $managerId): void {

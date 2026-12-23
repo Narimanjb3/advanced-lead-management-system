@@ -21,6 +21,14 @@ function advancedFilterConditions(array $params): array {
         'accountType' => ['l.account_type', 'text'], 'status' => ['l.status', 'text'],
         'tags' => ['l.tags', 'text'], 'neededProduct' => ['l.needed_product', 'text'],
         'projectAddress' => ['l.project_address', 'text'], 'assignedTo' => ['l.assigned_to', 'user'],
+        'position' => ['l.position', 'text'], 'companyAddress' => ['l.company_address', 'text'],
+        'projectStage' => ['l.project_stage', 'text'], 'projectUsage' => ['l.project_usage', 'text'],
+        'floorsCount' => ['l.floors_count', 'text'], 'unitsCount' => ['l.units_count', 'text'],
+        'areaSqm' => ['l.area_sqm', 'text'], 'paymentTerms' => ['l.payment_terms', 'text'],
+        'description' => ['l.description', 'text'], 'nextAction' => ['l.next_action', 'text'],
+        'nextActionDate' => ['l.next_action_date', 'date'],
+        'lastFollowupMethod' => ['(SELECT f.contact_method FROM followups f WHERE f.lead_id=l.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1)', 'text'],
+        'lastFollowupOutcome' => ['(SELECT f.outcome FROM followups f WHERE f.lead_id=l.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1)', 'text'],
         'createdAt' => ['l.created_at', 'date'], 'updatedAt' => ['l.updated_at', 'date'],
     ];
     $totalRules = 0;

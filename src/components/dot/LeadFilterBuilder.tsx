@@ -4,7 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { cleanName, type User } from "@/types/crm";
 import { Button } from "./ui";
 
-export type AdvancedField = "fullName" | "companyName" | "trackingCode" | "mobilePhone" | "landlinePhone" | "city" | "province" | "leadSource" | "contactStage" | "priority" | "accountType" | "status" | "tags" | "neededProduct" | "projectAddress" | "assignedTo" | "createdAt" | "updatedAt";
+export type AdvancedField = "fullName" | "companyName" | "trackingCode" | "mobilePhone" | "landlinePhone" | "city" | "province" | "leadSource" | "contactStage" | "priority" | "accountType" | "status" | "tags" | "neededProduct" | "projectAddress" | "assignedTo" | "createdAt" | "updatedAt" | "position" | "companyAddress" | "projectStage" | "projectUsage" | "floorsCount" | "unitsCount" | "areaSqm" | "paymentTerms" | "description" | "nextAction" | "nextActionDate" | "lastFollowupMethod" | "lastFollowupOutcome";
 export type AdvancedOperator = "eq" | "neq" | "contains" | "starts" | "before" | "after" | "empty" | "not_empty";
 export type FilterRule = { field: AdvancedField; operator: AdvancedOperator; value: string };
 export type FilterGroup = { join: "and" | "or"; rules: FilterRule[] };
@@ -20,6 +20,13 @@ const fields: { value: AdvancedField; label: string; kind?: "date" | "user" }[] 
   { value: "tags", label: "برچسب‌ها" }, { value: "neededProduct", label: "محصول موردنیاز" },
   { value: "projectAddress", label: "نشانی پروژه" }, { value: "assignedTo", label: "مسئول پرونده", kind: "user" },
   { value: "createdAt", label: "تاریخ ایجاد", kind: "date" }, { value: "updatedAt", label: "آخرین ویرایش", kind: "date" },
+  { value: "position", label: "سمت مخاطب" }, { value: "companyAddress", label: "نشانی شرکت" },
+  { value: "projectStage", label: "مرحله پروژه" }, { value: "projectUsage", label: "کاربری پروژه" },
+  { value: "floorsCount", label: "تعداد طبقات" }, { value: "unitsCount", label: "تعداد واحدها" },
+  { value: "areaSqm", label: "مساحت (مترمربع)" }, { value: "paymentTerms", label: "شرایط پرداخت" },
+  { value: "description", label: "شرح پرونده" }, { value: "nextAction", label: "اقدام بعدی" },
+  { value: "nextActionDate", label: "موعد اقدام بعدی", kind: "date" },
+  { value: "lastFollowupMethod", label: "روش آخرین پیگیری" }, { value: "lastFollowupOutcome", label: "نتیجه آخرین پیگیری" },
 ];
 const operatorLabels: Record<AdvancedOperator, string> = { eq: "برابر با", neq: "برابر نباشد با", contains: "شامل باشد", starts: "شروع شود با", before: "قبل از", after: "بعد از", empty: "خالی باشد", not_empty: "خالی نباشد" };
 const validOperators = (field: AdvancedField): AdvancedOperator[] => fields.find((item) => item.value === field)?.kind === "date" ? ["eq", "before", "after", "empty", "not_empty"] : ["eq", "neq", "contains", "starts", "empty", "not_empty"];
