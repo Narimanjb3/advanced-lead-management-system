@@ -7,6 +7,7 @@ import { ForgotPasswordPanel } from "@/components/dot/AuthRecovery";
 import DashboardView from "@/components/dot/Dashboard";
 import LeadWorkspace from "@/components/dot/LeadWorkspace";
 import { SmsCenter } from "@/components/dot/SmsCenter";
+import { OrganizationChart } from "@/components/dot/OrganizationChart";
 import { Dossier, FollowupDialog, LeadForm } from "@/components/dot/LeadDialogs";
 import { DataExport, DataUpload } from "@/components/dot/DataWorkspace";
 import { ControlView, ReportsView } from "@/components/dot/Management";
@@ -110,6 +111,7 @@ export default function Page() {
         view === "import" || view === "sync" ? <DataUpload key={`${profile}-${view}`} mode={view} revision={revision} refresh={refresh} toast={toast} canInsert={session.rights.import}/> :
         view === "export" ? <DataExport key={profile} team={members} revision={revision} refresh={refresh} toast={toast}/> :
         view === "reports" ? <ReportsView key={profile} dashboard={stats.data} session={session} team={members} teamLoading={team.loading} teamError={team.error} reloadTeam={team.reload} revision={revision} openLead={openLead} openStage={(stage) => go("leads", { stage })} filterTeam={(assignedTo) => go("leads", { assignedTo })}/> :
+        view === "organization" ? <OrganizationChart session={session} toast={toast} onChanged={refresh}/> :
         <ControlView key={profile} session={session} dashboard={stats.data} team={members} teamLoading={team.loading} teamError={team.error} reloadTeam={team.reload} revision={revision} refresh={refresh} toast={toast} openUnassigned={() => leadList("unassigned")} openDue={() => dueList("overdue")} openArchive={() => leadList("archive")} filterTeam={(assignedTo) => go("leads", { assignedTo })} openLead={openLead}/>
       }
     </Shell>

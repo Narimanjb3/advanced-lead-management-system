@@ -1,7 +1,7 @@
 // Stage 4 integration tests: RBAC/teams/custom roles, safe deactivation & handover,
 // individual activities & daily reports, structured follow-ups, personal/management reports,
 // and integrated lead+assignee+followup Excel preview/commit.
-// DISPOSABLE DATABASE ONLY (crm_check). Requires migrations 001..008 and SAZACRM_TEST_DB_PASSWORD.
+// DISPOSABLE DATABASE ONLY. Requires migrations 001..010 and SAZACRM_TEST_DB_PASSWORD.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -14,13 +14,15 @@ const dbPassword = process.env.SAZACRM_TEST_DB_PASSWORD;
 if (!dbPassword) throw new Error('Set SAZACRM_TEST_DB_PASSWORD for the disposable test database.');
 const dbUser = process.env.SAZACRM_TEST_DB_USER || 'root';
 const dbPort = Number(process.env.SAZACRM_TEST_PORT || 3306);
+const dbName = process.env.SAZACRM_TEST_DB_NAME || 'crm_check';
+if (!/^[a-zA-Z0-9_]{1,48}$/.test(dbName)) throw new Error('SAZACRM_TEST_DB_NAME must be a simple MariaDB identifier.');
 const php = (value) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const host = '127.0.0.1:18397';
 const origin = `http://${host}`;
 const root = resolve('php-backend');
 const dir = mkdtempSync(join(tmpdir(), 'crm-stage4-'));
 const configPath = join(dir, 'config.php');
-writeFileSync(configPath, `<?php\ndeclare(strict_types=1);\nreturn ['host'=>'127.0.0.1','port'=>${dbPort},'database'=>'crm_check','username'=>${php(dbUser)},'password'=>${php(dbPassword)}];\n`);
+writeFileSync(configPath, `<?php\ndeclare(strict_types=1);\nreturn ['host'=>'127.0.0.1','port'=>${dbPort},'database'=>${php(dbName)},'username'=>${php(dbUser)},'password'=>${php(dbPassword)}];\n`);
 const env = { ...process.env, SAZACRM_CONFIG_PATH: configPath };
 
 const suffix = randomUUID().slice(0, 6);
@@ -51,7 +53,7 @@ async function call(sess, path, { body, method = body === undefined ? 'GET' : 'P
   });
   const text = await response.text();
   let data; try { data = JSON.parse(text); } catch { data = text; }
-  assert.equal(response.status, status, `${method} /api/${path} -> ${response.status} expected ${status}: ${text.slice(0, 220)}`);
+  assert.equal(response.status, status, `${method} /api/${path} -> ${response.status} expected ${status}: ${text.slice(0, 1000)}`);
   if (path === 'auth/login' && response.status === 200) {
     sess.cookie = response.headers.getSetCookie().map((i) => i.split(';')[0]).join('; ');
     sess.csrf = sess.cookie.match(/crm_csrf=(\w+)/)?.[1] ?? '';
@@ -63,6 +65,14 @@ const login = async (acc, status = 200) => { const s = newSession(); await call(
 before(async () => {
   execFileSync('php', [join(root, 'bin/admin.php'), accounts.ceo.email], { env, input: accounts.ceo.password });
   server = spawn('php', ['-S', host, join(root, 'public/index.php')], { env });
+  let serverLogBuffer = '';
+  server.stderr.setEncoding('utf8');
+  server.stderr.on('data', (chunk) => {
+    serverLogBuffer += chunk;
+    const lines = serverLogBuffer.split(/\r?\n/);
+    serverLogBuffer = lines.pop() ?? '';
+    for (const line of lines) if (/PHP (?:Warning|Fatal|Parse error)|PDOException|TEST PDO|CRM private configuration/.test(line)) console.error(line);
+  });
   await new Promise((r) => setTimeout(r, 600));
   assert.equal(server.exitCode, null);
 });
@@ -83,6 +93,9 @@ test('1. RBAC: 4 primary roles, teams, and custom role creation & enforcement', 
 
   S.sysAdmin = await login(accounts.sysAdmin);
   S.gm = await login(accounts.gm);
+  const sysAdminRecord = (await call(S.sysAdmin, 'users')).data.data.find((user) => user.id === ids.sysAdmin);
+  assert.equal(sysAdminRecord.role, 'system_admin');
+  assert.equal(sysAdminRecord.roleScope, null);
 
   // system_admin can manage teams & custom roles; general_manager can view reports & manage teams, NOT create users/roles
   const teamA = await call(S.sysAdmin, 'teams', { body: { name: `تیم الف ${suffix}`, unitName: 'فروش غرب', managerUserId: ids.mgrA } });
@@ -116,12 +129,32 @@ test('1. RBAC: 4 primary roles, teams, and custom role creation & enforcement', 
       permissions: { reports: true, personal_reports: true, audit: true, create: false, assign: false, manage: false, activities: false, followups: false },
     },
   });
+  await call(S.gm, 'roles', { method: 'PATCH', body: { roleKey: customKey, label: 'ویرایش غیرمجاز', dataScope: 'self', permissions: {} }, status: 403 });
+  await call(S.sysAdmin, 'roles', { method: 'PATCH', body: { roleKey: customKey, label: 'بازرس گزارش روزانه', dataScope: 'all', permissions: { reports: true, personal_reports: true, audit: true } } });
+  assert.equal((await call(S.sysAdmin, 'roles')).data.data.find((role) => role.roleKey === customKey)?.label, 'بازرس گزارش روزانه');
   const auditor = { email: `aud-${suffix}@example.test`, name: 'بازرس آزمون', password: `Aud-${randomUUID()}` };
   await call(S.sysAdmin, 'users', { body: { email: auditor.email, name: auditor.name, role: customKey, status: 'active', password: auditor.password } });
+  ids.auditor = (await call(S.sysAdmin, 'users')).data.data.find((user) => user.email === auditor.email)?.id;
+  assert.ok(ids.auditor, 'custom-role user must be present before role retirement');
   S.auditor = await login(auditor);
   await call(S.auditor, 'reports/management');
   await call(S.auditor, 'access-audit');
   await call(S.auditor, 'leads', { body: { fullName: 'ایجاد غیرمجاز توسط بازرس' }, status: 403 });
+  await call(S.auditor, 'leads/batch', { body: { action: 'add_note', ids: [randomUUID()], note: 'نباید ثبت شود' }, status: 403 });
+
+  const replacementKey = `custom_min_${suffix}`;
+  await call(S.sysAdmin, 'roles', { body: { roleKey: replacementKey, label: 'گزارش فردی', dataScope: 'self', permissions: { personal_reports: true } } });
+  await call(S.sysAdmin, `roles/${customKey}/retire`, { method: 'POST', body: { replacementRoleKey: 'system_admin', reason: 'نقش جایگزین بیش از حد مجاز' }, status: 409 });
+  const retired = (await call(S.sysAdmin, `roles/${customKey}/retire`, { method: 'POST', body: { replacementRoleKey: replacementKey, reason: 'ادغام نقش بازرس گزارش' } })).data;
+  assert.equal(retired.data.movedMembers, 1);
+  assert.equal(retired.data.sessionsRevoked, 1);
+  await call(S.auditor, 'reports/personal', { status: 401 });
+  assert.ok(!(await call(S.sysAdmin, 'roles')).data.data.some((role) => role.roleKey === customKey));
+  const auditorAfterRetire = (await call(S.sysAdmin, 'users')).data.data.find((user) => user.id === ids.auditor);
+  assert.equal(auditorAfterRetire.role, replacementKey);
+  S.auditor = await login(auditor);
+  await call(S.auditor, 'reports/personal');
+  await call(S.auditor, 'reports/management', { status: 403 });
 });
 
 test('2. Team isolation: Manager A cannot see, edit, assign or report on Team B', async () => {
@@ -134,6 +167,26 @@ test('2. Team isolation: Manager A cannot see, edit, assign or report on Team B'
   const leadB = await call(S.mgrB, 'leads', { body: { fullName: 'سرنخ تیم ب', mobilePhone: uniqueMobile(), assignedTo: ids.repB1, leadSource: 'معرفی', contactStage: 'تماس اولیه' } });
   ids.leadA = leadA.data.data.id;
   ids.leadB = leadB.data.data.id;
+
+  const richLead = (await call(S.mgrA, 'leads', { body: { fullName: 'فیلتر پیشرفته آزمون', mobilePhone: uniqueMobile(), assignedTo: ids.repA1, neededProduct: 'پروفیل آلومینیوم', projectAddress: 'تهران، خیابان نمونه' } })).data.data;
+  const advancedFilter = encodeURIComponent(JSON.stringify({ join: 'and', groups: [{ join: 'and', rules: [
+    { field: 'neededProduct', operator: 'contains', value: 'آلومینیوم' },
+    { field: 'projectAddress', operator: 'contains', value: 'تهران' },
+  ] }] }));
+  const filtered = (await call(S.repA1, `leads?filter=${advancedFilter}`)).data;
+  assert.ok(filtered.data.some((lead) => lead.id === richLead.id), 'advanced product/address filters must execute on the scoped server query');
+  const badFilter = encodeURIComponent(JSON.stringify({ join: 'and', groups: [{ join: 'and', rules: [{ field: 'fullName', operator: 'drop_table', value: 'x' }] }] }));
+  await call(S.repA1, `leads?filter=${badFilter}`, { status: 400 });
+
+  // The established /leads/batch path must expose the audited bulk workflow;
+  // a retry with the same request key must not create a second note.
+  const noteRequestId = randomUUID();
+  const noteResult = await call(S.ceo, 'leads/batch', { body: { requestId: noteRequestId, action: 'add_note', ids: [ids.leadA], note: 'یادداشت گروهی آزمون' } });
+  assert.equal(noteResult.data.succeeded, 1);
+  assert.match(noteResult.data.message, /1 موفق، 0 ناموفق/);
+  const noteReplay = await call(S.ceo, 'leads/batch', { body: { requestId: noteRequestId, action: 'add_note', ids: [ids.leadA], note: 'یادداشت گروهی آزمون' } });
+  assert.equal(noteReplay.data.replay, true);
+  assert.equal((await call(S.ceo, `leads/${ids.leadA}/comments`)).data.data.filter((item) => item.body === 'یادداشت گروهی آزمون').length, 1);
 
   // Manager A cannot read Team B lead (404) or assign to Team B rep (403)
   await call(S.mgrA, `leads/${ids.leadB}`, { status: 404 });
@@ -377,4 +430,98 @@ test('7. Integrated Excel: preview, reportImpact, ambiguous assignee, cross-team
   // Batches log recorded
   const batches = (await call(S.mgrA, 'excel/batches')).data.data;
   assert.ok(batches.some((b) => b.filename === 'stage4-test.xlsx'));
+});
+
+test('8. Organization chart and phone-SMS queue: scope, consent, phone guards, template rights, and manual handoff', async () => {
+  S.repA2 = await login(accounts.repA2);
+
+  const chart = (await call(S.mgrA, 'org-chart')).data.data;
+  assert.ok(chart.some((member) => member.id === ids.repA2));
+  await call(S.repA2, 'org-chart', { status: 403 });
+  await call(S.mgrA, `org-chart/users/${ids.repB1}`, {
+    method: 'PATCH', body: { managerId: ids.mgrB, teamId: ids.teamB }, status: 404,
+  });
+  await call(S.mgrA, `org-chart/users/${ids.repA2}`, {
+    method: 'PATCH', body: { managerId: ids.mgrB, teamId: ids.teamA }, status: 403,
+  });
+  await call(S.sysAdmin, `org-chart/users/${ids.mgrA}`, {
+    method: 'PATCH', body: { managerId: ids.repA2, teamId: ids.teamA }, status: 409,
+  });
+
+  const templateId = randomUUID();
+  const template = { requestId: templateId, title: `قالب کمپین ${suffix}`, body: 'سلام {{name}} از {{company}}', active: true };
+  await call(S.mgrA, 'sms/templates', { body: template });
+  await call(S.repA2, 'sms/templates', { body: { ...template, requestId: randomUUID(), title: 'قالب غیرمجاز' }, status: 403 });
+  await call(S.repA2, 'sms/templates', { method: 'PATCH', body: { id: templateId, title: template.title, body: template.body, active: false }, status: 403 });
+  const copyRequestId = randomUUID();
+  const copied = (await call(S.mgrA, `sms/templates/${templateId}/duplicate`, { body: { requestId: copyRequestId } })).data;
+  assert.ok(copied.data.id && copied.data.id !== templateId);
+  assert.equal((await call(S.mgrA, `sms/templates/${templateId}/duplicate`, { body: { requestId: copyRequestId } })).data.replay, true);
+  const copiedTemplate = (await call(S.mgrA, 'sms/templates')).data.data.find((item) => item.id === copied.data.id);
+  assert.equal(copiedTemplate.title, `${template.title} (کپی)`);
+  assert.equal(Number(copiedTemplate.active), 0, 'copies start inactive');
+  assert.equal(copiedTemplate.body, template.body);
+  await call(S.repA2, `sms/templates/${copied.data.id}`, { method: 'DELETE', body: {}, status: 403 });
+  await call(S.mgrA, `sms/templates/${copied.data.id}`, { method: 'DELETE', body: {} });
+  assert.ok(!(await call(S.mgrA, 'sms/templates')).data.data.some((item) => item.id === copied.data.id));
+
+  const invalidPhoneLead = (await call(S.mgrA, 'leads', { body: { fullName: 'Lead without phone', assignedTo: ids.repA2 } })).data.data;
+  await call(S.repA2, `sms/preferences/${invalidPhoneLead.id}`, { method: 'PATCH', body: { documented: true, status: 'granted', source: 'written' } });
+  const unknownConsentLead = (await call(S.mgrA, 'leads', { body: { fullName: 'Lead without consent', mobilePhone: uniqueMobile(), assignedTo: ids.repA2 } })).data.data;
+  const guardQueueId = randomUUID();
+  const guardQueue = (await call(S.repA2, 'sms/campaigns', {
+    body: { requestId: guardQueueId, title: 'Guarded queue', templateId, leadIds: [invalidPhoneLead.id, unknownConsentLead.id] },
+  })).data;
+  assert.equal(guardQueue.data.pending, 0);
+  assert.equal(guardQueue.data.skipped, 2);
+  const guardDetail = (await call(S.repA2, `sms/campaigns/${guardQueueId}`)).data.data;
+  assert.deepEqual(guardDetail.recipients.map((recipient) => recipient.skipReason).sort(), ['consent_unknown', 'invalid_phone']);
+  const validLead = (await call(S.mgrA, 'leads', { body: { fullName: 'مخاطب رضایت‌داده', mobilePhone: uniqueMobile(), companyName: 'شرکت آزمون', assignedTo: ids.repA2 } })).data.data;
+  await call(S.repA2, `sms/preferences/${validLead.id}`, { method: 'PATCH', body: { documented: true, status: 'granted', source: 'phone' } });
+  const campaignId = randomUUID();
+  const created = (await call(S.repA2, 'sms/campaigns', {
+    body: { requestId: campaignId, title: 'آزمون پیام دستی', templateId, leadIds: [validLead.id] },
+  })).data;
+  assert.equal(created.data.pending, 1);
+  assert.equal(created.manualPhoneHandoff, true);
+  const replay = (await call(S.repA2, 'sms/campaigns', {
+    body: { requestId: campaignId, title: 'آزمون پیام دستی', templateId, leadIds: [validLead.id] },
+  })).data;
+  assert.equal(replay.replay, true);
+
+  const recipient = (await call(S.repA2, `sms/campaigns/${campaignId}`)).data.data.recipients[0];
+  const draft = (await call(S.repA2, `sms/campaigns/${campaignId}/recipients/${recipient.recipientId}/draft`)).data;
+  assert.equal(draft.manualPhoneHandoff, true);
+  assert.equal(draft.deliveryVerified, false);
+  assert.equal(draft.data.message, 'سلام مخاطب رضایت‌داده از شرکت آزمون');
+  await call(S.repA2, `sms/campaigns/${campaignId}/recipients/${recipient.recipientId}`, {
+    method: 'PATCH', body: { status: 'sent_reported' }, status: 400,
+  });
+  const reported = (await call(S.repA2, `sms/campaigns/${campaignId}/recipients/${recipient.recipientId}`, {
+    method: 'PATCH', body: { status: 'sent_reported', confirmedByOperator: true },
+  })).data;
+  assert.equal(reported.deliveryVerified, false);
+
+  const controllableLead = (await call(S.mgrA, 'leads', { body: { fullName: 'مخاطب صف قابل کنترل', mobilePhone: uniqueMobile(), assignedTo: ids.repA2 } })).data.data;
+  await call(S.repA2, `sms/preferences/${controllableLead.id}`, { method: 'PATCH', body: { documented: true, status: 'granted', source: 'in_person' } });
+  const controllableId = randomUUID();
+  await call(S.repA2, 'sms/campaigns', { body: { requestId: controllableId, title: 'صف قابل توقف', templateId, leadIds: [controllableLead.id] } });
+  await call(S.repA2, `sms/campaigns/${controllableId}`, { method: 'PATCH', body: { action: 'pause' } });
+  await call(S.repA2, `sms/campaigns/${controllableId}`, { method: 'PATCH', body: { action: 'resume' } });
+  await call(S.repA2, `sms/campaigns/${controllableId}`, { method: 'PATCH', body: { action: 'cancel' } });
+
+  await call(S.repB1, `sms/preferences/${validLead.id}`, { status: 404 });
+  await call(S.repB1, `sms/campaigns/${campaignId}`, { status: 404 });
+  await call(S.repB1, 'sms/campaigns', {
+    body: { requestId: randomUUID(), title: 'پرونده خارج از محدوده', templateId, leadIds: [validLead.id] }, status: 404,
+  });
+
+  const snapshotLead = (await call(S.mgrA, 'leads', { body: { fullName: 'مخاطب پس از حذف قالب', mobilePhone: uniqueMobile(), companyName: 'شرکت آزمون', assignedTo: ids.repA2 } })).data.data;
+  await call(S.repA2, `sms/preferences/${snapshotLead.id}`, { method: 'PATCH', body: { documented: true, status: 'granted', source: 'written' } });
+  const snapshotCampaignId = randomUUID();
+  await call(S.repA2, 'sms/campaigns', { body: { requestId: snapshotCampaignId, title: 'آزمون نگهداری متن صف', templateId, leadIds: [snapshotLead.id] } });
+  await call(S.mgrA, `sms/templates/${templateId}`, { method: 'DELETE', body: {} });
+  const snapshotRecipient = (await call(S.repA2, `sms/campaigns/${snapshotCampaignId}`)).data.data.recipients[0];
+  const preservedDraft = (await call(S.repA2, `sms/campaigns/${snapshotCampaignId}/recipients/${snapshotRecipient.recipientId}/draft`)).data;
+  assert.equal(preservedDraft.data.message, 'سلام مخاطب پس از حذف قالب از شرکت آزمون');
 });

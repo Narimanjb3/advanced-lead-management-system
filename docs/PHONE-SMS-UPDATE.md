@@ -1,19 +1,44 @@
-# Phone SMS and follow-up update
+# پیامک از طریق گوشی و مهاجرت ۰۱۰
 
-This update provides saved SMS templates and opens an individual draft in the user's phone messaging application. Sending requires the user to complete the action on the phone; delivery cannot be verified. Bulk automatic sending and delivery reports are not included. The lead search and follow-up filtering are also updated. Existing follow-up contact-method support requires migration 008.
+این نسخه پیامک را از سرور ارسال نمی‌کند. مرکز پیامک، قالب‌ها و صف دستی را در برنامه مدیریت می‌کند و برای هر گیرنده، با تأیید اپراتور، پیش‌نویس را در برنامهٔ پیامک گوشی باز می‌کند. ارسال واقعی، زمان‌بندی خودکار و تأیید تحویل مخابراتی ارائه نمی‌شود.
 
-## Installation
+## قابلیت‌ها
 
-1. Confirm the existing release is compatible and retain a recoverable copy of the deployed application and database. Keep `config.local.php`, private credentials, uploads, and existing database records outside the update package.
-2. In phpMyAdmin select `sazacbs_sazacrm` and confirm `SELECT DATABASE();` returns that name. Verify previous migrations through 008 and confirm the existing `users` table is compatible.
-3. Import the separately supplied migration `009_sms_templates.sql`. It creates `sms_templates`; it does not delete existing tables. If the table already exists, compare `SHOW CREATE TABLE sms_templates` against the migration before proceeding: `IF NOT EXISTS` does not repair an incompatible table.
-4. Extract the ZIP in `/domains/sazacrm.ir/`, merging its `public_html` and `crm-private` directories. Do not overwrite `config.local.php`, uploads, or other private data. The package contains no production configuration or SQL migration.
-5. Sign in and verify access, follow-up search and filters, template creation by a permitted manager, and an individual SMS draft on a supported phone. Confirm the intended recipient and message before manually sending. Phone and browser support for draft prefilling varies.
+- قالب‌های فعال و غیرفعال با متغیرهای محدود `{{name}}` و `{{company}}`؛ مدیران مجاز می‌توانند قالب بسازند، ویرایش کنند، فعال/غیرفعال کنند، نسخهٔ غیرفعال کپی کنند و حذف کنند.
+- حذف قالب، متن ذخیره‌شده در صف‌های قبلی را پاک نمی‌کند؛ پیام کمپین به‌صورت snapshot نگه داشته می‌شود.
+- ثبت مستند رضایت یا لغو رضایت برای هر پرونده.
+- صف پیامک گروهی دستی برای حداکثر ۱۰۰۰ لید انتخاب‌شده؛ شماره نامعتبر، رضایت نامعلوم/لغوشده و شمارهٔ تکراری از صف ارسال کنار گذاشته می‌شود.
+- پیش‌نویس هر پیام فقط پس از کنترل دوبارهٔ محدودهٔ دسترسی و رضایت فعال ساخته می‌شود.
+- ثبت نتیجهٔ اقدام اپراتور با عنوان «ارسال گزارش‌شده»؛ این مقدار اثبات تحویل پیام نیست.
+- مکث، ادامه و لغو صف. کارشناس فروش فقط صفی را مدیریت می‌کند که خودش ساخته؛ مدیر سیستم می‌تواند همهٔ صف‌ها را مدیریت کند.
+- چارت سازمانی دیداری روی روابط فعلی مدیر مستقیم و تیم کار می‌کند. سرور تغییر حلقه‌ساز را رد و ویرایش را ممیزی می‌کند؛ تیم یا چارت به‌تنهایی دسترسی لید اضافه نمی‌کند.
 
-## Rollback and diagnostics
+## نصب پایگاه داده
 
-Restore the previously deployed application files from a known good backup while preserving private configuration and data. Do not drop `sms_templates`: it may contain user-created templates. If migration execution fails, stop and retain the exact error and `SHOW CREATE TABLE` output; do not replay earlier migrations blindly. For support report the package commit, selected database, sanitized error and failing action without credentials or personal records.
+فایل جداگانهٔ `010_phone_sms_campaigns.sql` به مهاجرت‌های ۰۰۱ تا ۰۰۹ وابسته است و سه جدول افزایشی برای رضایت، صف و گیرندگان ایجاد می‌کند. هیچ جدول یا دادهٔ قبلی را حذف نمی‌کند. وجود این سه جدول به‌تنهایی سازگاری کامل schema قبلی را ثابت نمی‌کند.
 
-## Verification limits
+مهاجرت ۰۱۰ روی MariaDB 11.4 دورریز پس از مهاجرت‌های ۰۰۱ تا ۰۰۹ اجرا و مجموعهٔ API مرحلهٔ چهار با آن آزموده شد. این نتیجه اجرای مهاجرت را روی دیتابیس واقعی هاست تأیید نمی‌کند.
 
-MariaDB 11.4.13 disposable tests covered migrations 001 through 009, a repeat of 009, and the PHP API test suites. Frontend lint, type checking and static build passed. A real phone, production host, delivery confirmation, and a full browser accessibility review were not verified by these checks.
+در phpMyAdmin ابتدا پایگاه دادهٔ درست را انتخاب و `SELECT DATABASE();` را بررسی کنید. سپس فقط مهاجرت ۰۱۰ را وارد کنید. اگر هر یک از جدول‌های مقصد از قبل وجود دارد، ابتدا `SHOW CREATE TABLE` همان جدول را با مهاجرت مقایسه کنید؛ `IF NOT EXISTS` جدول ناسازگار را اصلاح نمی‌کند. در صورت خطا، مهاجرت‌های قبلی را دوباره اجرا یا جدول موجود را حذف نکنید.
+
+بررسی نتیجه:
+
+```sql
+SELECT TABLE_NAME
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME IN ('sms_contact_preferences', 'sms_campaigns', 'sms_campaign_recipients')
+ORDER BY TABLE_NAME;
+```
+
+باید سه ردیف برگردد. مهاجرت را در پایگاه دادهٔ تولید فقط پس از بررسی schema واقعی و با روند نگه‌داری مورد استفادهٔ همان سایت اجرا کنید. فایل SQL داخل ZIP هاست نیست و جداگانه تحویل می‌شود.
+
+## استقرار فایل‌ها
+
+ZIP هاست، در صورت ساخته‌شدن، باید از commit دقیق GitHub ساخته شود و شامل migration، تنظیمات خصوصی، رمز، کلید یا دادهٔ کاربر نیست. فایل‌های برنامه را مطابق ساختار ZIP در مسیر دامنه ادغام کنید؛ `config.local.php`، بارگذاری‌ها و داده‌های موجود را حفظ کنید. پس از قرارگرفتن فایل‌ها و اجرای migration، مرکز پیامک، مجوز نقش‌ها، قالب‌ها، رضایت و صف را با کاربر آزمایشی و لیدهای غیرواقعی بررسی کنید.
+
+## بازگشت و تشخیص
+
+برای بازگشت نسخهٔ کد، فایل‌های برنامه را از نسخهٔ قبلیِ تأییدشده بازیابی کنید و تنظیمات خصوصی را حفظ کنید. جدول‌های ۰۱۰ را خودکار حذف نکنید؛ ممکن است رضایت‌ها و سوابق اپراتورها در آن‌ها ثبت شده باشند. برای رفع خطا، commit و نسخه، نام دیتابیس انتخاب‌شده، متن خطای پاک‌سازی‌شده و `SHOW CREATE TABLE` جدول مرتبط را نگه دارید؛ رمز یا اطلاعات شخصی را ارسال نکنید.
+
+پشتیبانی واقعی ارسال انبوه یا گزارش تحویل در این نسخه وجود ندارد و سرویس پیامک خارجی نیز فرض نشده است.

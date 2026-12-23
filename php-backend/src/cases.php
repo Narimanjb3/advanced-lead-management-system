@@ -309,6 +309,7 @@ function bulkLeads(array $body): array {
     check(in_array($action, $allowed, true), 400, 'نوع عملیات گروهی معتبر نیست.');
     if (in_array($action, ['assign', 'stage', 'priority', 'entity', 'add_tag', 'remove_tag'], true)) check($rights['assign'], 403);
     if (in_array($action, ['archive', 'restore'], true)) check($rights['archive'], 403);
+    if ($action === 'add_note') check($rights['activities'], 403, 'مجوز ثبت یادداشت گروهی ندارید.');
 
     $requestId = $body['requestId'] ?? null;
     if ($requestId !== null && $requestId !== '') {
@@ -317,7 +318,8 @@ function bulkLeads(array $body): array {
         if ($previous) {
             $items = query('SELECT lead_id leadId,status,error FROM bulk_operation_items WHERE operation_id=? ORDER BY created_at', [$previous['id']])->fetchAll();
             return ['operationId' => $previous['id'], 'requestId' => $requestId, 'replay' => true, 'dryRun' => (bool) $previous['dry_run'],
-                'total' => (int) $previous['total'], 'succeeded' => (int) $previous['succeeded'], 'failed' => (int) $previous['failed'], 'results' => $items];
+                'total' => (int) $previous['total'], 'succeeded' => (int) $previous['succeeded'], 'failed' => (int) $previous['failed'],
+                'message' => 'عملیات گروهی: '.(int) $previous['succeeded'].' موفق، '.(int) $previous['failed'].' ناموفق.', 'results' => $items];
         }
     }
 
@@ -402,5 +404,6 @@ function bulkLeads(array $body): array {
     }
     query('UPDATE bulk_operations SET succeeded=?,failed=? WHERE id=?', [$succeeded, $failed, $operationId]);
     eventLog('bulk.'.$action, null, "موفق=$succeeded ناموفق=$failed");
-    return ['operationId' => $operationId, 'requestId' => $requestId, 'dryRun' => $dryRun, 'total' => count($ids), 'succeeded' => $succeeded, 'failed' => $failed, 'results' => array_slice($results, 0, 200)];
+    return ['operationId' => $operationId, 'requestId' => $requestId, 'dryRun' => $dryRun, 'total' => count($ids), 'succeeded' => $succeeded, 'failed' => $failed,
+        'message' => 'عملیات گروهی: '.$succeeded.' موفق، '.$failed.' ناموفق.', 'results' => array_slice($results, 0, 200)];
 }

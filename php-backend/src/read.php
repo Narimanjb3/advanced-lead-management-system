@@ -1,4 +1,88 @@
 <?php
+function advancedFilterConditions(array $params): array {
+    if (!array_key_exists('filter', $params) || $params['filter'] === '') return ['', []];
+    check(is_string($params['filter']) && strlen($params['filter']) <= 12000, 400, 'فیلتر پیشرفته نامعتبر یا بیش از حد بزرگ است.');
+    try {
+        $filter = json_decode($params['filter'], true, 16, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        throw new ApiFailure('ساختار فیلتر پیشرفته قابل خواندن نیست.', 400);
+    }
+    check(is_array($filter) && in_array($filter['join'] ?? null, ['and', 'or'], true), 400, 'ترکیب فیلتر پیشرفته معتبر نیست.');
+    $groups = $filter['groups'] ?? null;
+    check(is_array($groups) && array_is_list($groups) && count($groups) <= 8, 400, 'تعداد گروه‌های فیلتر معتبر نیست.');
+    if (!$groups) return ['', []];
+
+    $fields = [
+        'fullName' => ['l.full_name', 'text'], 'companyName' => ['l.company_name', 'text'],
+        'trackingCode' => ['l.tracking_key', 'text'], 'mobilePhone' => ['l.mobile_phone', 'text'],
+        'landlinePhone' => ['l.landline_phone', 'text'], 'city' => ['l.city', 'text'],
+        'province' => ['l.province', 'text'], 'leadSource' => ['l.lead_source', 'text'],
+        'contactStage' => ['l.contact_stage', 'text'], 'priority' => ['l.priority', 'text'],
+        'accountType' => ['l.account_type', 'text'], 'status' => ['l.status', 'text'],
+        'tags' => ['l.tags', 'text'], 'neededProduct' => ['l.needed_product', 'text'],
+        'projectAddress' => ['l.project_address', 'text'], 'assignedTo' => ['l.assigned_to', 'user'],
+        'createdAt' => ['l.created_at', 'date'], 'updatedAt' => ['l.updated_at', 'date'],
+    ];
+    $totalRules = 0;
+    $groupSql = [];
+    $args = [];
+    foreach ($groups as $group) {
+        check(is_array($group) && in_array($group['join'] ?? null, ['and', 'or'], true), 400, 'گروه فیلتر معتبر نیست.');
+        $rules = $group['rules'] ?? null;
+        check(is_array($rules) && array_is_list($rules) && count($rules) > 0 && count($rules) <= 12, 400, 'تعداد شرط‌های گروه فیلتر معتبر نیست.');
+        $ruleSql = [];
+        foreach ($rules as $rule) {
+            check(is_array($rule), 400, 'شرط فیلتر معتبر نیست.');
+            $fieldKey = $rule['field'] ?? null;
+            check(is_string($fieldKey) && isset($fields[$fieldKey]), 400, 'فیلد فیلتر پشتیبانی نمی‌شود.');
+            [$column, $kind] = $fields[$fieldKey];
+            $operator = $rule['operator'] ?? null;
+            $allowed = $kind === 'date' ? ['eq', 'before', 'after', 'empty', 'not_empty'] : ['eq', 'neq', 'contains', 'starts', 'empty', 'not_empty'];
+            check(is_string($operator) && in_array($operator, $allowed, true), 400, 'عملگر فیلتر پشتیبانی نمی‌شود.');
+            $totalRules++;
+            check($totalRules <= 40, 400, 'تعداد کل شرط‌های فیلتر از حد مجاز بیشتر است.');
+            if ($operator === 'empty') {
+                $ruleSql[] = $kind === 'user' ? "$column IS NULL" : "($column IS NULL OR TRIM(CONVERT($column USING utf8mb4))='')";
+                continue;
+            }
+            if ($operator === 'not_empty') {
+                $ruleSql[] = $kind === 'user' ? "$column IS NOT NULL" : "($column IS NOT NULL AND TRIM(CONVERT($column USING utf8mb4))<>'')";
+                continue;
+            }
+            $value = $rule['value'] ?? null;
+            check(is_string($value) && trim($value) !== '' && mb_strlen($value) <= 200, 400, 'مقدار شرط فیلتر باید بین ۱ تا ۲۰۰ نویسه باشد.');
+            $value = trim($value);
+            if ($kind === 'date') {
+                check((bool) preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts), 400, 'تاریخ فیلتر باید با قالب میلادی YYYY-MM-DD باشد.');
+                check(checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]), 400, 'تاریخ فیلتر معتبر نیست.');
+                $ruleSql[] = $operator === 'before' ? "DATE($column)<?" : ($operator === 'after' ? "DATE($column)>?" : "DATE($column)=?");
+                $args[] = $value;
+                continue;
+            }
+            if ($kind === 'user') {
+                if ($value === 'unassigned' && $operator === 'eq') { $ruleSql[] = "$column IS NULL"; continue; }
+                check(validId($value), 400, 'شناسه مسئول فیلتر معتبر نیست.');
+                $ruleSql[] = $operator === 'neq' ? "($column IS NULL OR $column<>?)" : "$column=?";
+                $args[] = strtolower($value);
+                continue;
+            }
+            $expression = "LOWER(CONVERT($column USING utf8mb4))";
+            if ($operator === 'contains') {
+                $ruleSql[] = "LOCATE(LOWER(?),$expression)>0";
+                $args[] = $value;
+            } elseif ($operator === 'starts') {
+                $ruleSql[] = "LEFT($expression,CHAR_LENGTH(?))=LOWER(?)";
+                array_push($args, $value, $value);
+            } else {
+                $ruleSql[] = $operator === 'neq' ? "($column IS NULL OR $expression<>LOWER(?))" : "$expression=LOWER(?)";
+                $args[] = $value;
+            }
+        }
+        $groupSql[] = '('.implode($group['join'] === 'or' ? ' OR ' : ' AND ', $ruleSql).')';
+    }
+    return $groupSql ? ['('.implode($filter['join'] === 'or' ? ' OR ' : ' AND ', $groupSql).')', $args] : ['', []];
+}
+
 function conditions(array $params,bool $registry=false):array {
     $where=[scopeSql()];
     $args=[];
@@ -43,6 +127,8 @@ function conditions(array $params,bool $registry=false):array {
             $args[]=today();
         }
     }
+    [$advancedSql, $advancedArgs] = advancedFilterConditions($params);
+    if ($advancedSql !== '') { $where[] = $advancedSql; array_push($args, ...$advancedArgs); }
     return [implode(' AND ',$where),$args];
 }
 function paging(int $total):array {

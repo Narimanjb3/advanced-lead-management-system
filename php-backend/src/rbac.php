@@ -33,6 +33,7 @@ function builtInRoleCatalog(array $settings): array {
                 'assign' => true, 'create' => true, 'edit' => true, 'archive' => true,
                 'import' => true, 'sync' => true, 'export' => true, 'reports' => true,
                 'personal_reports' => true, 'activities' => true, 'followups' => true,
+                'sms' => true, 'sms_templates' => true, 'org_chart' => true, 'org_chart_manage' => true,
             ],
         ],
         'ceo' => [
@@ -43,6 +44,7 @@ function builtInRoleCatalog(array $settings): array {
                 'assign' => true, 'create' => true, 'edit' => true, 'archive' => true,
                 'import' => true, 'sync' => true, 'export' => true, 'reports' => true,
                 'personal_reports' => true, 'activities' => true, 'followups' => true,
+                'sms' => true, 'sms_templates' => true, 'org_chart' => true, 'org_chart_manage' => true,
             ],
         ],
         'general_manager' => [
@@ -53,6 +55,7 @@ function builtInRoleCatalog(array $settings): array {
                 'assign' => true, 'create' => true, 'edit' => true, 'archive' => true,
                 'import' => true, 'sync' => true, 'export' => true, 'reports' => true,
                 'personal_reports' => true, 'activities' => true, 'followups' => true,
+                'sms' => true, 'sms_templates' => true, 'org_chart' => true, 'org_chart_manage' => true,
             ],
         ],
         'sales_manager' => [
@@ -63,6 +66,7 @@ function builtInRoleCatalog(array $settings): array {
                 'assign' => true, 'create' => true, 'edit' => true, 'archive' => $mgrArchive,
                 'import' => $mgrImport, 'sync' => $mgrSync, 'export' => $mgrExport, 'reports' => true,
                 'personal_reports' => true, 'activities' => true, 'followups' => true,
+                'sms' => true, 'sms_templates' => true, 'org_chart' => true, 'org_chart_manage' => true,
             ],
         ],
         'sales_rep' => [
@@ -73,6 +77,7 @@ function builtInRoleCatalog(array $settings): array {
                 'assign' => false, 'create' => false, 'edit' => true, 'archive' => false,
                 'import' => false, 'sync' => false, 'export' => false, 'reports' => false,
                 'personal_reports' => true, 'activities' => true, 'followups' => true,
+                'sms' => true, 'sms_templates' => false, 'org_chart' => false, 'org_chart_manage' => false,
             ],
         ],
     ];
@@ -220,10 +225,22 @@ function logAccessAudit(?string $targetUserId, string $eventType, ?array $before
 }
 
 function rbacDispatch(string $method, string $path, array $body): ?array {
+    if ($path === '/api/org-chart') {
+        check($method === 'GET', 405);
+        return organizationChart();
+    }
+    if (preg_match('#^/api/org-chart/users/([^/]+)$#D', $path, $m)) {
+        check($method === 'PATCH', 405);
+        return updateOrganizationPlacement($m[1], $body);
+    }
     if ($path === '/api/teams') {
         if ($method === 'GET') return listTeams();
         if (in_array($method, ['POST', 'PATCH'], true)) return saveTeam($method === 'POST', $body);
         throw new ApiFailure('متد مجاز نیست.', 405);
+    }
+    if (preg_match('#^/api/roles/([a-z][a-z0-9_]{2,63})/retire$#D', $path, $m)) {
+        check($method === 'POST', 405);
+        return retireCustomRole($m[1], $body);
     }
     if ($path === '/api/roles') {
         if ($method === 'GET') return listRoles();
@@ -244,10 +261,61 @@ function rbacDispatch(string $method, string $path, array $body): ?array {
     return null;
 }
 
+function managerChainIsAcyclic(string $userId, ?string $managerId): void {
+    if ($managerId === null) return;
+    $seen = [];
+    $current = $managerId;
+    for ($depth = 0; $current !== null && $depth < 512; $depth++) {
+        check($current !== $userId, 409, 'این مدیر باعث ایجاد حلقه در چارت سازمانی می‌شود.');
+        check(!isset($seen[$current]), 409, 'زنجیره مدیران موجود دارای حلقه است؛ ابتدا آن را اصلاح کنید.');
+        $seen[$current] = true;
+        $next = query('SELECT manager_id FROM users WHERE id=?', [$current])->fetchColumn();
+        $current = is_string($next) && $next !== '' ? $next : null;
+    }
+    check($current === null, 409, 'زنجیره مدیران از حد مجاز طولانی‌تر است.');
+}
+
+function organizationChart(): array {
+    global $actor, $rights;
+    check(rbacReady(), 503, 'ساختار تیمی هنوز آماده نیست.');
+    check(!empty($rights['org_chart']), 403, 'دسترسی مشاهده چارت سازمانی ندارید.');
+    $where = ($actor['dataScope'] ?? 'self') === 'all' ? '1' : userIdsSqlCondition('u.id', $actor['scopeUserIds'] ?? [$actor['id']]);
+    $data = query("SELECT u.id,u.name,u.role,u.status,u.manager_id managerId,u.team_id teamId,
+        t.name teamName,t.unit_name unitName FROM users u LEFT JOIN teams t ON t.id=u.team_id
+        WHERE $where ORDER BY t.unit_name,t.name,u.name,u.id")->fetchAll();
+    return ['data' => $data];
+}
+
+function updateOrganizationPlacement(string $userId, array $body): array {
+    global $actor, $rights;
+    check(rbacReady(), 503, 'ساختار تیمی هنوز آماده نیست.');
+    check(!empty($rights['org_chart_manage']), 403, 'دسترسی ویرایش چارت سازمانی ندارید.');
+    check(validId($userId) && $userId !== $actor['id'], 400, 'شناسه کاربر برای تغییر چارت معتبر نیست.');
+    check(array_key_exists('managerId', $body) && array_key_exists('teamId', $body), 400, 'مدیر و تیم باید هم‌زمان مشخص شوند.');
+    $target = query('SELECT id,manager_id managerId,team_id teamId FROM users WHERE id=?', [$userId])->fetch();
+    check((bool) $target && userInActorScope($userId), 404, 'عضو قابل دسترسی پیدا نشد.');
+    $managerId = $body['managerId'] === '' ? null : $body['managerId'];
+    $teamId = $body['teamId'] === '' ? null : $body['teamId'];
+    check($managerId === null || (is_string($managerId) && validId($managerId) && $managerId !== $userId), 400, 'مدیر مستقیم نامعتبر است.');
+    check($teamId === null || (is_string($teamId) && validId($teamId)), 400, 'تیم نامعتبر است.');
+    if ($managerId !== null) {
+        check(userInActorScope($managerId), 403, 'مدیر انتخاب‌شده خارج از محدوده دسترسی شما است.');
+        check((bool) query("SELECT 1 FROM users WHERE id=? AND status='active'", [$managerId])->fetchColumn(), 400, 'مدیر مستقیم فعال نیست.');
+        managerChainIsAcyclic($userId, $managerId);
+    }
+    if ($teamId !== null) {
+        check(($actor['dataScope'] ?? 'self') === 'all' || in_array($teamId, $actor['teamIds'] ?? [], true), 403, 'تیم انتخاب‌شده خارج از محدوده دسترسی شما است.');
+        check((bool) query("SELECT 1 FROM teams WHERE id=? AND status='active'", [$teamId])->fetchColumn(), 400, 'تیم فعال پیدا نشد.');
+    }
+    query('UPDATE users SET manager_id=?,team_id=? WHERE id=?', [$managerId, $teamId, $userId]);
+    logAccessAudit($userId, 'org_chart.placement', $target, ['managerId' => $managerId, 'teamId' => $teamId]);
+    return eventLog('team.edit', null, 'org-chart-placement') + ['data' => ['id' => $userId, 'managerId' => $managerId, 'teamId' => $teamId]];
+}
+
 function listTeams(): array {
     global $rights, $actor;
     check(rbacReady(), 503, 'مهاجرت ۰۰۶ برای تیم‌ها و نقش‌ها هنوز اعمال نشده است.');
-    check(!empty($rights['reports']) || !empty($rights['teams']) || !empty($rights['manage']), 403);
+    check(!empty($rights['reports']) || !empty($rights['teams']) || !empty($rights['org_chart_manage']) || !empty($rights['manage']), 403);
     $where = ($actor['dataScope'] ?? 'self') === 'all' ? '1' : (!empty($actor['teamIds']) ? userIdsSqlCondition('t.id', $actor['teamIds']) : '0=1');
     $rows = query(
         "SELECT t.id,t.name,t.unit_name unitName,t.manager_user_id managerUserId,u.name managerName,t.status,
@@ -302,17 +370,23 @@ function listRoles(): array {
         }
         return ['data' => $out];
     }
-    $rows = query('SELECT id,role_key roleKey,label,data_scope dataScope,permissions_json permissionsJson,is_system isSystem FROM custom_roles ORDER BY is_system DESC, label')->fetchAll();
+    $rows = query('SELECT r.id,r.role_key roleKey,r.label,r.data_scope dataScope,r.permissions_json permissionsJson,r.is_system isSystem,
+        (SELECT COUNT(*) FROM users u WHERE u.role=r.role_key AND u.status=\'active\') memberCount
+        FROM custom_roles r ORDER BY r.is_system DESC, r.label')->fetchAll();
     foreach ($rows as &$row) {
         $row['isSystem'] = (bool) $row['isSystem'];
+        $row['memberCount'] = (int) $row['memberCount'];
         $row['permissions'] = json_decode((string) $row['permissionsJson'], true, 32, JSON_THROW_ON_ERROR);
+        foreach (array_keys(builtInRoleCatalog($settings)['sales_rep']['rights']) as $permission) {
+            $row['permissions'][$permission] = !empty($row['permissions'][$permission]);
+        }
         unset($row['permissionsJson']);
     }
     return ['data' => $rows];
 }
 
 function saveCustomRole(bool $create, array $body): array {
-    global $rights, $settings;
+    global $rights, $settings, $actor;
     check(rbacReady(), 503, 'مهاجرت ۰۰۶ برای نقش‌های سفارشی هنوز اعمال نشده است.');
     check(!empty($rights['roles']) || !empty($rights['manage']), 403, 'فقط مدیر سیستم می‌تواند نقش تعریف یا ویرایش کند.');
     $roleKey = strtolower(trim((string) ($body['roleKey'] ?? '')));
@@ -327,8 +401,10 @@ function saveCustomRole(bool $create, array $body): array {
     $perms = [];
     foreach ($allowedKeys as $key) {
         $perms[$key] = !empty($rawPerms[$key]);
+        check(!$perms[$key] || !empty($rights[$key]), 403, 'نقش سفارشی نمی‌تواند مجوزی فراتر از مدیر سازنده دریافت کند.');
     }
-    // Safety rule: custom roles cannot grant system-level role/user privilege escalation unless explicitly intended and logged.
+    $scopeRank = ['self' => 0, 'team' => 1, 'unit' => 2, 'all' => 3];
+    check($scopeRank[$scope] <= $scopeRank[$actor['dataScope'] ?? 'self'], 403, 'محدوده نقش سفارشی نمی‌تواند از محدوده مدیر سازنده گسترده‌تر باشد.');
     $encoded = json_encode($perms, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     if ($create) {
         $id = uuid();
@@ -342,6 +418,53 @@ function saveCustomRole(bool $create, array $body): array {
     query('UPDATE custom_roles SET label=?,data_scope=?,permissions_json=?,updated_at=NOW(3) WHERE role_key=?', [$label, $scope, $encoded, $roleKey]);
     logAccessAudit(null, 'role.edit', $before, ['roleKey' => $roleKey, 'label' => $label, 'dataScope' => $scope, 'permissions' => $perms]);
     return eventLog('settings.edit', null, "role:$roleKey") + ['data' => ['id' => $before['id'], 'roleKey' => $roleKey, 'label' => $label, 'dataScope' => $scope, 'permissions' => $perms]];
+}
+
+function retireCustomRole(string $roleKey, array $body): array {
+    global $rights, $settings, $actor;
+    check(rbacReady(), 503, 'مهاجرت ۰۰۶ برای نقش‌ها هنوز اعمال نشده است.');
+    check(!empty($rights['roles']) || !empty($rights['manage']), 403, 'فقط مدیر دارای مجوز نقش می‌تواند نقش را بازنشسته کند.');
+    $source = query('SELECT id,role_key roleKey,label,data_scope dataScope,permissions_json permissionsJson,is_system isSystem FROM custom_roles WHERE role_key=?', [$roleKey])->fetch();
+    check((bool) $source, 404, 'نقش سفارشی پیدا نشد.');
+    check(empty($source['isSystem']), 403, 'نقش سیستمی قابل بازنشسته‌کردن نیست.');
+    $replacementKey = strtolower(trim((string) ($body['replacementRoleKey'] ?? '')));
+    check($replacementKey !== '' && $replacementKey !== $roleKey, 400, 'یک نقش جایگزین متفاوت انتخاب کنید.');
+    $reason = trim((string) ($body['reason'] ?? ''));
+    check(mb_strlen($reason) >= 4 && mb_strlen($reason) <= 500, 400, 'علت بازنشستگی باید بین ۴ تا ۵۰۰ نویسه باشد.');
+
+    $catalog = builtInRoleCatalog($settings);
+    if (isset($catalog[$replacementKey])) {
+        $replacement = ['roleKey' => $replacementKey, 'label' => $catalog[$replacementKey]['label'], 'dataScope' => $catalog[$replacementKey]['scope'], 'permissions' => $catalog[$replacementKey]['rights']];
+    } else {
+        $replacementRow = query('SELECT role_key roleKey,label,data_scope dataScope,permissions_json permissionsJson FROM custom_roles WHERE role_key=?', [$replacementKey])->fetch();
+        check((bool) $replacementRow, 400, 'نقش جایگزین معتبر نیست.');
+        $replacement = $replacementRow;
+        $replacement['permissions'] = json_decode((string) $replacementRow['permissionsJson'], true, 32, JSON_THROW_ON_ERROR);
+    }
+    $sourcePermissions = json_decode((string) $source['permissionsJson'], true, 32, JSON_THROW_ON_ERROR);
+    $permissionKeys = array_keys($catalog['sales_rep']['rights']);
+    foreach ($permissionKeys as $permission) {
+        check(empty($replacement['permissions'][$permission]) || !empty($sourcePermissions[$permission]), 409, 'نقش جایگزین مجوزهای بیشتری از نقش فعلی دارد.');
+    }
+    $scopeRank = ['self' => 0, 'team' => 1, 'unit' => 2, 'all' => 3];
+    check(isset($scopeRank[$source['dataScope']], $scopeRank[$replacement['dataScope']]) && $scopeRank[$replacement['dataScope']] <= $scopeRank[$source['dataScope']], 409, 'محدوده پایه نقش جایگزین از نقش فعلی گسترده‌تر است.');
+
+    $members = query('SELECT id,role_scope roleScope FROM users WHERE role=? AND status=\'active\' ORDER BY id', [$roleKey])->fetchAll();
+    foreach ($members as $member) check(userInActorScope((string) $member['id']), 403, 'همه اعضای این نقش در محدوده دسترسی شما نیستند.');
+    $moved = 0;
+    foreach ($members as $member) {
+        $oldScope = in_array($member['roleScope'], ['self', 'team', 'unit', 'all'], true) ? $member['roleScope'] : (string) $source['dataScope'];
+        $newScope = $scopeRank[$oldScope] <= $scopeRank[$replacement['dataScope']] ? $oldScope : $replacement['dataScope'];
+        $storedScope = $newScope === $replacement['dataScope'] ? null : $newScope;
+        query('UPDATE users SET role=?,role_scope=? WHERE id=?', [$replacementKey, $storedScope, $member['id']]);
+        query('DELETE FROM auth_sessions WHERE user_id=?', [$member['id']]);
+        logAccessAudit((string) $member['id'], 'user.role_reassigned', ['roleKey' => $roleKey, 'dataScope' => $oldScope], ['roleKey' => $replacementKey, 'dataScope' => $newScope], $reason);
+        $moved++;
+    }
+    query('DELETE FROM custom_roles WHERE role_key=? AND is_system=0', [$roleKey]);
+    logAccessAudit(null, 'role.retire', ['roleKey' => $roleKey, 'label' => $source['label'], 'dataScope' => $source['dataScope'], 'permissions' => $sourcePermissions], ['replacementRoleKey' => $replacementKey, 'movedMembers' => $moved], $reason);
+    eventLog('settings.edit', null, "role-retire:$roleKey:$replacementKey members=$moved");
+    return ['ok' => true, 'data' => ['roleKey' => $roleKey, 'replacementRoleKey' => $replacementKey, 'movedMembers' => $moved, 'sessionsRevoked' => $moved]];
 }
 
 function deactivateUserWithHandover(string $targetId, array $body): array {

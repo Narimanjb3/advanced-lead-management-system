@@ -8,7 +8,8 @@ import { DateBadge } from "./Dashboard";
 import { Avatar, Badge, Button, Empty, Failure, Heading, IconButton, Loading, Modal, Pager, Stage, fileDownload, json, reason, request, useRemote, type OnToast } from "./ui";
 import { SavedViews } from "./SavedViews";
 import { FollowupWorkbench } from "./FollowupWorkbench";
-import { SmsComposer } from "./SmsCenter";
+import { SmsCampaignComposer, SmsComposer } from "./SmsCenter";
+import { LeadFilterBuilder, parseAdvancedFilter, readyAdvancedFilter, type AdvancedFilter } from "./LeadFilterBuilder";
 
 type Props = { mode: "leads" | "followups"; initial: URLSearchParams; revision: number; session: Session; team: User[]; summary?: Summary; openLead: (id: string) => void; logCall: (lead: Lead) => void; newLead: () => void; refresh: () => void; toast: OnToast };
 const queues = [
@@ -51,6 +52,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const [priority, setPriority] = useState<string[]>(initial.getAll("priority").flatMap((v) => v.split(",")).filter(Boolean));
   const [entity, setEntity] = useState<string[]>(initial.getAll("accountType").filter(Boolean));
   const [assigned, setAssigned] = useState<string[]>(initial.getAll("assignedTo").flatMap((v) => v.split(",")).filter(Boolean));
+  const [compound, setCompound] = useState<AdvancedFilter>(() => parseAdvancedFilter(initial.get("filter")));
   const [advanced, setAdvanced] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [page, setPage] = useState(1);
@@ -60,6 +62,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
   const [batch, setBatch] = useState<{ action: string; ids: string[]; filters?: string } | null>(null);
   const [smsLead, setSmsLead] = useState<Lead | null>(null);
+  const [smsCampaignIds, setSmsCampaignIds] = useState<string[] | null>(null);
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: String(size) });
@@ -70,8 +73,10 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
     for (const value of priority) params.append("priority", value);
     for (const value of entity) params.append("accountType", value);
     for (const value of assigned) params.append("assignedTo", value);
+    const ready = readyAdvancedFilter(compound);
+    if (ready.groups.length) params.set("filter", JSON.stringify(ready));
     return params;
-  }, [page, size, scope, queue, search, stage, priority, entity, assigned, followups]);
+  }, [page, size, scope, queue, search, stage, priority, entity, assigned, compound, followups]);
   const key = `${revision}-${query.toString()}`;
   const selected = selection.key === key ? selection.ids : [];
   const response = useRemote<ListResult>(`/api/leads?${query}`, revision, search ? 200 : 0);
@@ -79,11 +84,11 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const rows = data?.data || [];
   const total = data?.pagination.total ?? 0;
   const archive = scope === "archive" && !followups;
-  const canBulk = archive ? session.rights.archive : session.rights.assign || session.rights.archive;
+  const canBulk = archive ? session.rights.archive : session.rights.assign || session.rights.archive || session.rights.sms;
   const selectable = !sheet && canBulk;
   const allSelected = !!rows.length && rows.every((row) => selected.includes(row.id));
   const someSelected = rows.some((row) => selected.includes(row.id));
-  const activeFilters = stage.length + priority.length + entity.length + assigned.length;
+  const activeFilters = stage.length + priority.length + entity.length + assigned.length + readyAdvancedFilter(compound).groups.reduce((sum, group) => sum + group.rules.length, 0);
   const filters = new URLSearchParams(query); filters.delete("page"); filters.delete("limit");
 
   const scopeFilters = filters.toString();
@@ -124,12 +129,12 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
   const assignees = team.filter((member) => member.status === "active");
   const changeScope = (value: string) => { setScope(value); setPage(1); };
   const changeQueue = (value: string) => { setQueue(value); setPage(1); };
-  const reset = () => { setSearch(""); setStage([]); setPriority([]); setEntity([]); setAssigned([]); setPage(1); };
+  const reset = () => { setSearch(""); setStage([]); setPriority([]); setEntity([]); setAssigned([]); setCompound({ join: "and", groups: [] }); setPage(1); };
   const multi = (values: string[], set: (next: string[]) => void) => { set(values); setPage(1); };
   const actions = (lead: Lead) => <div className="row-icons">
     {archive ? (session.rights.archive && <IconButton label="بازیابی پرونده" onClick={() => setBatch({ action: "restore", ids: [lead.id] })}><ArchiveRestore size={16}/></IconButton>) : <>
       {phone(lead) && <a className="icon-btn direct-call" title="تماس مستقیم" aria-label={`تماس مستقیم با ${leadTitle(lead)}`} href={`tel:${phone(lead)}`}><Phone size={15}/></a>}
-      {lead.mobilePhone && <IconButton label="آماده‌سازی پیامک" onClick={() => setSmsLead(lead)}><MessageSquare size={16}/></IconButton>}
+      {lead.mobilePhone && session.rights.sms && <IconButton label="آماده‌سازی پیامک" onClick={() => setSmsLead(lead)}><MessageSquare size={16}/></IconButton>}
       <IconButton className="log-call" label="ثبت گزارش پیگیری" onClick={() => logCall(lead)}><PhoneCall size={16}/></IconButton>
       {session.rights.archive && !followups && <IconButton className="archive-icon" label="بایگانی پرونده" onClick={() => setBatch({ action: "archive", ids: [lead.id] })}><Archive size={16}/></IconButton>}
     </>}
@@ -160,6 +165,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
         <MultiFilter label="اولویت" icon={<CircleAlert size={15}/>} options={priorityList.map((value) => ({ value, label: value }))} values={priority} onChange={(values) => multi(values, setPriority)}/>
         <MultiFilter label="نوع شخصیت" icon={<ContactRound size={15}/>} options={entityTypes.map((value) => ({ value, label: value }))} values={entity} onChange={(values) => multi(values, setEntity)}/>
         {session.rights.assign && <MultiFilter label="مسئول پیگیری" icon={<UserRound size={15}/>} options={[{ value: "unassigned", label: "بدون مسئول" }, ...assignees.map((u) => ({ value: u.id, label: cleanName(u.name) }))]} values={assigned} onChange={(values) => multi(values, setAssigned)}/>}
+        {!followups && <LeadFilterBuilder value={compound} users={team} onChange={(next) => { setCompound(next); setPage(1); }}/>}
         <Button kind="quiet" onClick={reset}><X size={15}/> پاک کردن همه فیلترها</Button>
       </div>}
       {!followups && <SavedViews query={scopeFilters} session={session} toast={toast} onApply={(qs) => {
@@ -171,6 +177,7 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
         setPriority(p.getAll("priority").flatMap((v) => v.split(",")));
         setEntity(p.getAll("accountType").flatMap((v) => v.split(",")));
         setAssigned(p.getAll("assignedTo").flatMap((v) => v.split(",")));
+        setCompound(parseAdvancedFilter(p.get("filter")));
         setPage(1);
       }}/>}
       <div className="records-meta"><span>{total ? `${faNumber(total)} پرونده در این نما` : "بدون نتیجه"}{!followups && entity.length ? ` · ${entity.map((value) => entityLabel(value)).join("، ")}` : ""}</span>
@@ -186,10 +193,14 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
         {!!selected.length && <Button size="small" kind="quiet" onClick={() => setSelected([])}><X size={15}/> برداشتن انتخاب‌ها</Button>}
       </div>}
       {!!selected.length && <div className="bulk-bar"><strong>{faNumber(selected.length)} پرونده انتخاب شده</strong><div>
+        {!archive && !followups && session.rights.sms && <Button size="small" kind="soft" disabled={selected.length > 1000} onClick={() => setSmsCampaignIds(selected)}><MessageSquare size={15}/> ساخت صف پیامک دستی</Button>}
         {!archive && session.rights.assign && <><Button size="small" kind="soft" onClick={() => setBatch({ action: "assign", ids: selected })}><UserRoundCheck size={15}/> تخصیص مسئول</Button><Button size="small" onClick={() => setBatch({ action: "stage", ids: selected })}>تغییر مرحله</Button><Button size="small" onClick={() => setBatch({ action: "priority", ids: selected })}>اولویت</Button><Button size="small" onClick={() => setBatch({ action: "entity", ids: selected })}>نوع شخصیت</Button></>}
+        {!archive && !followups && session.rights.assign && <><Button size="small" onClick={() => setBatch({ action: "add_tag", ids: selected })}>افزودن برچسب</Button><Button size="small" onClick={() => setBatch({ action: "remove_tag", ids: selected })}>حذف برچسب</Button></>}
+        {!archive && !followups && session.rights.activities && <Button size="small" onClick={() => setBatch({ action: "add_note", ids: selected })}>یادداشت گروهی</Button>}
         {session.rights.archive && <Button size="small" onClick={() => setBatch({ action: archive ? "restore" : "archive", ids: selected })}>{archive ? <ArchiveRestore size={15}/> : <Archive size={15}/>} {archive ? "بازیابی" : "بایگانی"}</Button>}
         {session.rights.export && <Button size="small" onClick={() => { void fileDownload(`/api/leads/export?ids=${encodeURIComponent(selected.join(","))}`, "selected-leads.csv").then(() => toast("خروجی CSV رکوردهای انتخاب‌شده آماده شد.")).catch((err) => toast(reason(err), "error")); }}><FileDown size={15}/> خروجی انتخاب‌ها (CSV)</Button>}
       </div></div>}
+      {!!selected.length && selected.length > 1000 && session.rights.sms && !archive && !followups && <p className="s4-muted">برای ساخت صف پیامک دستی، حداکثر ۱٬۰۰۰ پرونده را در هر نوبت انتخاب کنید.</p>}
       {response.error ? <div className="panel-pad"><Failure message={response.error} retry={response.reload}/></div> : !data ? <Loading/> : !rows.length ? <Empty title="پرونده‌ای پیدا نشد" text={search || activeFilters ? "عبارت جستجو یا فیلترها را تغییر دهید." : "در این بخش هنوز پرونده‌ای وجود ندارد."} icon={<ContactRound size={25}/>} action={search || activeFilters ? <Button size="small" onClick={reset}>پاک کردن فیلترها</Button> : undefined}/> : sheet && config.modules.excelSheetView ? <div className="table-scroll xl-sheet"><table className="data-table"><thead><tr>{sheetCols.map((key) => <th key={key}>{fieldLabel(key, config)}</th>)}<th>شناسه یکتا (UUID)</th></tr></thead><tbody>{rows.map((lead) => <tr key={lead.id}>{sheetCols.map((key) => <td key={key} title={lead[key] ?? ""}>{key === "fullName" ? <button type="button" className="text-btn" onClick={() => openLead(lead.id)}>{leadTitle(lead)}</button> : key === "accountType" ? (entityLabel(lead.accountType) || "—") : key === "nextActionDate" ? (lead.nextActionDate ? formatJalaliDate(lead.nextActionDate) : "—") : lead[key] || "—"}</td>)}<td><code dir="ltr" style={{ fontSize: 10.5 }}>{lead.id}</code></td></tr>)}</tbody></table></div> : <>
         <div className="table-scroll desktop-records"><table className="data-table lead-table"><thead><tr>{selectable && <th className="checkbox-cell"><span className="sr-only">انتخاب</span></th>}<th>نام و شرکت</th>{!followups && <th className="contact-column">تلفن همراه</th>}<th>نوع</th><th>مرحله ارتباط</th><th>مسئول پیگیری</th><th>اقدام بعدی</th><th>عملیات</th></tr></thead><tbody>{rows.map((lead, index) => <tr key={lead.id} className={selected.includes(lead.id) ? "row-selected" : ""} onPointerDown={(event) => { if (selectable && (event.target as HTMLElement).closest(".row-icons") === null && (event.target as HTMLElement).tagName !== "INPUT") { setSweep(index); if (!event.shiftKey && !event.ctrlKey && !event.metaKey) setAnchor(index); } }} onPointerEnter={(event) => rowPointer(index, event)} onPointerUp={() => setSweep(null)}>
           {selectable && <td className="checkbox-cell"><input type="checkbox" readOnly aria-label={`انتخاب ${leadTitle(lead)}`} checked={selected.includes(lead.id)} onClick={(event) => { event.stopPropagation(); if (event.shiftKey) { event.preventDefault(); rangeTo(index); return; } if (event.ctrlKey || event.metaKey) { event.preventDefault(); toggleRow(index, true); return; } toggleRow(index); }}/></td>}
@@ -208,28 +219,51 @@ export default function LeadWorkspace({ mode, initial, revision, session, team, 
       {data && <Pager {...data.pagination} onPage={setPage}/>}
     </section>
     {batch && <BatchModal key={`${batch.action}-${batch.ids.length}`} batch={batch} team={assignees} stageList={stageList} priorityList={priorityList} scope={scopeFilters} whole={total > selected.length} close={() => setBatch(null)} done={(message) => { setBatch(null); setSelected([]); toast(message); refresh(); }}/ >}
-    {smsLead && <SmsComposer lead={smsLead} close={() => setSmsLead(null)}/>}
+    {smsLead && <SmsComposer lead={smsLead} session={session} toast={toast} close={() => setSmsLead(null)}/>}
+    {smsCampaignIds && <SmsCampaignComposer leadIds={smsCampaignIds} toast={toast} close={() => { setSmsCampaignIds(null); refresh(); }}/>}
   </div>;
 }
 
 function BatchModal({ batch: { action, ids }, team, stageList, priorityList, scope, whole, close, done }: { batch: { action: string; ids: string[] }; team: User[]; stageList: string[]; priorityList: string[]; scope: string; whole: boolean; close: () => void; done: (text: string) => void }) {
   const [value, setValue] = useState(action === "assign" ? "__choose" : "");
+  const [note, setNote] = useState("");
   const [everywhere, setEverywhere] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const title = { assign: "تخصیص مسئول پیگیری", stage: "تغییر مرحله ارتباط", archive: "بایگانی پرونده", restore: "بازیابی پرونده", priority: "تغییر اولویت", entity: "تغییر نوع شخصیت" }[action] || "عملیات گروهی";
+  const [preview, setPreview] = useState<{ total: number; succeeded: number; failed: number } | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const title = { assign: "تخصیص مسئول پیگیری", stage: "تغییر مرحله ارتباط", archive: "بایگانی پرونده", restore: "بازیابی پرونده", priority: "تغییر اولویت", entity: "تغییر نوع شخصیت", add_tag: "افزودن برچسب گروهی", remove_tag: "حذف برچسب گروهی", add_note: "ثبت یادداشت گروهی" }[action] || "عملیات گروهی";
+  const previewOperation = async () => {
+    setBusy(true); setError(""); setPreview(null); setRequestId(null);
+    try {
+      const result = await request<{ total: number; succeeded: number; failed: number }>("/api/leads/batch", json("POST", { action, ids, value: value.trim(), note: note.trim(), dryRun: true, filters: everywhere ? scope : undefined }));
+      setPreview({ total: result.total, succeeded: result.succeeded, failed: result.failed });
+    } catch (err) { setError(reason(err)); }
+    finally { setBusy(false); }
+  };
   const apply = async () => {
+    if (!preview) return;
     setBusy(true); setError("");
-    try { done((await request<{ message: string }>("/api/leads/batch", json("POST", { action, ids, value, filters: everywhere ? scope : undefined }))).message); }
+    const operationKey = requestId ?? crypto.randomUUID();
+    setRequestId(operationKey);
+    try {
+      const result = await request<{ message?: string; succeeded: number; failed: number }>("/api/leads/batch", json("POST", { requestId: operationKey, action, ids, value: value.trim(), note: note.trim(), filters: everywhere ? scope : undefined }));
+      done(result.message ?? `عملیات گروهی: ${faNumber(result.succeeded)} موفق، ${faNumber(result.failed)} ناموفق.`);
+    }
     catch (err) { setError(reason(err)); } finally { setBusy(false); }
   };
-  const form = action === "assign" ? <label className="field">عضو تیم<select className="input" value={value} onChange={(e) => setValue(e.target.value)}><option value="__choose" disabled>انتخاب مسئول...</option><option value="">برداشتن مسئولیت</option>{team.map((u) => <option key={u.id} value={u.id}>{cleanName(u.name)}</option>)}</select></label>
-    : action === "stage" ? <label className="field">مرحله جدید<select className="input" value={value} onChange={(e) => setValue(e.target.value)}><option value="">انتخاب مرحله...</option>{stageList.map((s) => <option key={s}>{s}</option>)}</select></label>
-    : action === "priority" ? <label className="field">اولویت جدید<select className="input" value={value} onChange={(e) => setValue(e.target.value)}><option value="">انتخاب اولویت...</option>{priorityList.map((p) => <option key={p}>{p}</option>)}</select></label>
-    : action === "entity" ? <label className="field">نوع شخصیت<select className="input" value={value} onChange={(e) => setValue(e.target.value)}><option value="">انتخاب...</option>{entityTypes.map((t) => <option key={t}>{t}</option>)}</select></label>
+  const setChoice = (next: string) => { setValue(next); setPreview(null); setRequestId(null); };
+  const form = action === "assign" ? <label className="field">عضو تیم<select className="input" value={value} onChange={(e) => setChoice(e.target.value)}><option value="__choose" disabled>انتخاب مسئول...</option><option value="">برداشتن مسئولیت</option>{team.map((u) => <option key={u.id} value={u.id}>{cleanName(u.name)}</option>)}</select></label>
+    : action === "stage" ? <label className="field">مرحله جدید<select className="input" value={value} onChange={(e) => setChoice(e.target.value)}><option value="">انتخاب مرحله...</option>{stageList.map((s) => <option key={s}>{s}</option>)}</select></label>
+    : action === "priority" ? <label className="field">اولویت جدید<select className="input" value={value} onChange={(e) => setChoice(e.target.value)}><option value="">انتخاب اولویت...</option>{priorityList.map((p) => <option key={p}>{p}</option>)}</select></label>
+    : action === "entity" ? <label className="field">نوع شخصیت<select className="input" value={value} onChange={(e) => setChoice(e.target.value)}><option value="">انتخاب...</option>{entityTypes.map((t) => <option key={t}>{t}</option>)}</select></label>
+    : action === "add_tag" || action === "remove_tag" ? <label className="field">برچسب<input className="input" value={value} onChange={(e) => setChoice(e.target.value)} maxLength={80} required placeholder="مثلاً نیازمند پیگیری"/></label>
+    : action === "add_note" ? <label className="field">متن یادداشت<textarea className="input" rows={4} value={note} onChange={(e) => { setNote(e.target.value); setPreview(null); setRequestId(null); }} maxLength={8000} required placeholder="یادداشت در تاریخچه هر پرونده ثبت می‌شود."/></label>
     : <p>{action === "archive" ? "پرونده از فهرست جاری خارج می‌شود. گزارش‌ها و شناسه آن حفظ می‌شوند و از تب بایگانی می‌توانید آن را بازگردانید." : "پرونده همراه با تاریخچه و مرحله قبلی به فهرست جاری برمی‌گردد."}</p>;
-  return <Modal title={title} subtitle={`${faNumber(ids.length)} پرونده انتخاب شده است`} icon={action === "archive" ? <Archive size={20}/> : <UserRoundCheck size={20}/>} onClose={close} busy={busy} footer={<><Button onClick={close} disabled={busy}>انصراف</Button><Button kind={action === "archive" ? "danger" : "primary"} onClick={apply} disabled={busy || (action === "assign" && value === "__choose") || (["stage", "priority", "entity"].includes(action) && !value)}>{busy ? "در حال ثبت…" : "تأیید و ثبت"}</Button></>}>
+  const invalid = (action === "assign" && value === "__choose") || (["stage", "priority", "entity", "add_tag", "remove_tag"].includes(action) && !value.trim()) || (action === "add_note" && !note.trim());
+  return <Modal title={title} subtitle={`${faNumber(ids.length)} پرونده انتخاب شده است`} icon={action === "archive" ? <Archive size={20}/> : <UserRoundCheck size={20}/>} onClose={close} busy={busy} footer={<><Button onClick={close} disabled={busy}>انصراف</Button><Button kind="soft" onClick={() => void previewOperation()} disabled={busy || invalid}>بررسی تغییرات</Button><Button kind={action === "archive" ? "danger" : "primary"} onClick={apply} disabled={busy || !preview}>{busy ? "در حال ثبت…" : "تأیید و ثبت"}</Button></>}>
     {error && <Failure message={error}/>}{form}
-    {whole && <label className="toggle-row"><span><strong>اعمال روی همه نتایج این نما</strong><small>در حالت پیش‌فرض فقط {faNumber(ids.length)} پرونده انتخاب‌شده تغییر می‌کند.</small></span><input type="checkbox" role="switch" checked={everywhere} disabled={busy} onChange={(e) => setEverywhere(e.target.checked)}/></label>}
+    {preview && <div className="s4-notice" role="status">بررسی بدون تغییر پرونده‌ها انجام شد: {faNumber(preview.total)} مورد، {faNumber(preview.succeeded)} قابل اجرا و {faNumber(preview.failed)} ناموفق. برای ثبت واقعی، تأیید نهایی را بزنید.</div>}
+    {whole && <label className="toggle-row"><span><strong>اعمال روی همه نتایج این نما</strong><small>در حالت پیش‌فرض فقط {faNumber(ids.length)} پرونده انتخاب‌شده تغییر می‌کند.</small></span><input type="checkbox" role="switch" checked={everywhere} disabled={busy} onChange={(e) => { setEverywhere(e.target.checked); setPreview(null); setRequestId(null); }}/></label>}
   </Modal>;
 }

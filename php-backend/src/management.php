@@ -71,7 +71,7 @@ function management():array {
                 query('UPDATE users SET team_id=? WHERE id=?',[$teamId,$id]);
             }
             if (array_key_exists('managerId',$body)) {
-                if ($managerId!==null) { check(is_string($managerId) && validId($managerId) && $managerId!==$id,400); check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$managerId])->fetchColumn(),400,'مدیر مستقیم فعال نیست.'); }
+                if ($managerId!==null) { check(is_string($managerId) && validId($managerId) && $managerId!==$id,400); check((bool)query("SELECT 1 FROM users WHERE id=? AND status='active'",[$managerId])->fetchColumn(),400,'مدیر مستقیم فعال نیست.'); managerChainIsAcyclic($id, $managerId); }
                 query('UPDATE users SET manager_id=? WHERE id=?',[$managerId,$id]);
             }
             if (array_key_exists('roleScope',$body)) {

@@ -86,7 +86,7 @@ export type Settings = {
   config: WorkspaceConfig;
 };
 
-export type Capabilities = { assign: boolean; create: boolean; archive: boolean; import: boolean; sync: boolean; export: boolean; reports: boolean; manage: boolean; users?: boolean; roles?: boolean; teams?: boolean; audit?: boolean; personal_reports?: boolean; activities?: boolean; followups?: boolean };
+export type Capabilities = { assign: boolean; create: boolean; archive: boolean; import: boolean; sync: boolean; export: boolean; reports: boolean; manage: boolean; users?: boolean; roles?: boolean; teams?: boolean; audit?: boolean; personal_reports?: boolean; activities?: boolean; followups?: boolean; sms?: boolean; sms_templates?: boolean; org_chart?: boolean; org_chart_manage?: boolean };
 export type EventKind = "lead.create" | "lead.edit" | "lead.assign" | "lead.archive" | "lead.restore" | "lead.stage" | "lead.comment" | "report.create" | "excel.import" | "excel.sync" | "excel.export" | "team.create" | "team.edit" | "settings.edit";
 export type Activity = { id: string; kind: EventKind; label: string; detail: string | null; actorName: string | null; leadId: string | null; createdAt: string; meta: Record<string, unknown> | null };
 export type Summary = { total: number; today: number; overdue: number; upcoming: number; undated: number; unassigned: number; won: number; lost: number; archived: number; reports: number; todayDate: string };

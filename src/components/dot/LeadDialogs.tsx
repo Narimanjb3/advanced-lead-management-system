@@ -71,7 +71,7 @@ export function Dossier({ id, session, revision, close, edit, follow, toast, sav
         </div>
         <div className="dossier-actions">
           {direct && !archived && <a className="btn btn-secondary btn-small" href={`tel:${direct}`}><Phone size={15}/> تماس</a>}
-          {mobile && !archived && <IconButton label="آماده‌سازی پیامک" onClick={() => setShowSms(true)}><MessageSquare size={16}/></IconButton>}
+          {mobile && !archived && session.rights.sms && <IconButton label="آماده‌سازی پیامک" onClick={() => setShowSms(true)}><MessageSquare size={16}/></IconButton>}
           {!archived && <Button size="small" onClick={() => edit(lead)}><SquarePen size={15}/> ویرایش</Button>}
           {!archived && <Button size="small" kind="primary" onClick={() => follow(lead)}><PhoneCall size={15}/> ثبت پیگیری</Button>}
         </div>
@@ -99,7 +99,7 @@ export function Dossier({ id, session, revision, close, edit, follow, toast, sav
           {session.rights.archive && !confirm && <Button size="small" onClick={() => setConfirm(true)}>{archived ? <ArchiveRestore size={16}/> : <Archive size={16}/>} {archived ? "بازیابی" : "بایگانی پرونده"}</Button>}
         </div>
       </> : <><div className="timeline">{history.length ? history.map((report) => <article key={report.id}><span className="timeline-icon tone-violet"><PhoneCall size={15}/></span><div><header><strong>{report.callOutcome}</strong><time>{displayDate(report.createdAt)}</time></header><small>{cleanName(report.userName) || "کارشناس"}{report.stageAtTime ? ` · ${stageLabel(report.stageAtTime)}` : ""}</small>{report.notes && <p>{report.notes}</p>}{(report.nextAction || report.nextActionDate) && <div className="timeline-next"><CalendarClock size={15}/> {report.nextAction || "موعد بعدی"}<span>{formatJalaliDate(report.nextActionDate)}</span></div>}{showComments && <ReportComments leadId={id} reportId={report.id} revision={revision} />}</div></article>) : <Empty title="گزارشی ثبت نشده است" text="با ثبت اولین پیگیری، سابقه این پرونده آغاز می‌شود." icon={<ClipboardList size={24}/>}/>} {more && <Button onClick={loadHistory} disabled={pending}>مشاهده گزارش‌های قدیمی‌تر</Button>}</div><CaseExtras lead={lead} session={session} revision={revision} onChanged={saved} toast={toast}/></>}
-    {showSms && <SmsComposer lead={lead} close={() => setShowSms(false)}/>}
+    {showSms && <SmsComposer lead={lead} session={session} toast={toast} close={() => setShowSms(false)}/>}
     </div>}
   </Modal>;
 }

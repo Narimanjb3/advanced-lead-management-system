@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, History, House, LayoutDashboard, Menu, MessageSquare, PanelRightClose, PanelRightOpen, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleHelp, ContactRound, DatabaseBackup, FileDown, FileUp, GitBranch, History, House, LayoutDashboard, Menu, MessageSquare, PanelRightClose, PanelRightOpen, Search, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { faNumber } from "@/lib/jalali";
 import { cleanName, roles, type Session } from "@/types/crm";
 import { Avatar, Brand, IconButton } from "./ui";
 
-export type View = "home" | "leads" | "followups" | "sms" | "import" | "sync" | "export" | "reports" | "control";
+export type View = "home" | "leads" | "followups" | "sms" | "import" | "sync" | "export" | "reports" | "organization" | "control";
 export const views: Record<View, { text: string; icon: LucideIcon; group: string }> = {
   home: { text: "نمای کلی", icon: LayoutDashboard, group: "فضای کاری" },
   leads: { text: "پرونده‌های لید", icon: ContactRound, group: "فضای کاری" },
@@ -16,6 +16,7 @@ export const views: Record<View, { text: string; icon: LucideIcon; group: string
   sync: { text: "به‌روزرسانی اکسل", icon: DatabaseBackup, group: "مدیریت داده‌ها" },
   export: { text: "خروجی اکسل", icon: FileDown, group: "مدیریت داده‌ها" },
   reports: { text: "گزارش‌ها و سوابق", icon: History, group: "مدیریت سازمان" },
+  organization: { text: "چارت سازمانی", icon: GitBranch, group: "مدیریت سازمان" },
   control: { text: "مرکز کنترل مدیرعامل", icon: ShieldCheck, group: "مدیریت سازمان" },
 };
 export function allowed(view: View, session: Session | null) {
@@ -23,6 +24,8 @@ export function allowed(view: View, session: Session | null) {
   if (view === "sync") return !!session?.rights.sync;
   if (view === "export") return !!session?.rights.export;
   if (view === "reports") return !!(session?.rights.reports || session?.rights.personal_reports);
+  if (view === "sms") return !!session?.rights.sms;
+  if (view === "organization") return !!session?.rights.org_chart;
   if (view === "control") return !!session?.rights.manage;
   return true;
 }

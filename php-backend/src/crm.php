@@ -30,7 +30,9 @@ function crm():array {
         case 'GET /api/leads': return records(false,false);
         case 'GET /api/leads/export': return records(true,false);
         case 'POST /api/leads/import': return importRows();
-        case 'POST /api/leads/batch': return batch();
+        // Keep the established endpoint used by older clients while routing all
+        // bulk actions through the audited, per-lead authorization workflow.
+        case 'POST /api/leads/batch': return bulkLeads($body);
         case 'POST /api/leads':
             check($rights['create'],403);
             $custom=trim($body['id']??'');
