@@ -92,7 +92,7 @@ def build(output: Path, version: str, source_commit: str, allow_dirty_candidate:
     files["docs/RELEASE-PROCESS.md"] = (ROOT / "docs/RELEASE-PROCESS.md").read_bytes()
     files["docs/UIUX-INTEGRATION-STATUS.md"] = (ROOT / "docs/UIUX-INTEGRATION-STATUS.md").read_bytes()
     files["docs/CRM-FOLLOWUP-SMS-INTEGRATION.md"] = (ROOT / "docs/CRM-FOLLOWUP-SMS-INTEGRATION.md").read_bytes()
-    files["docs/CRM-ALPHA15-CANDIDATE.md"] = (ROOT / "docs/CRM-ALPHA15-CANDIDATE.md").read_bytes()
+    files["docs/CRM-ALPHA16-CANDIDATE.md"] = (ROOT / "docs/CRM-ALPHA16-CANDIDATE.md").read_bytes()
     files["docs/PHONE-SMS-UPDATE.md"] = (ROOT / "docs/PHONE-SMS-UPDATE.md").read_bytes()
     files["checks/diagnose.sql"] = (BASE / "checks/diagnose.sql").read_bytes()
 
