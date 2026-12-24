@@ -8,6 +8,18 @@ function importRows():array {
     $rows=$body['rows']??[];
     $rowCount=is_array($rows)?count($rows):0;
     check($rowCount>0 && $rowCount<=2000,413,'هر نوبت ورود باید بین ۱ تا ۲۰۰۰ ردیف داشته باشد؛ هیچ ردیفی ثبت نشد. فایل بزرگ‌تر را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.');
+    $requestKey=isset($body['requestId']) && is_string($body['requestId']) && trim($body['requestId'])!=='' ? trim($body['requestId']) : null;
+    if ($requestKey!==null) {
+        check(validId($requestKey),400,'شناسه یکتای دسته اکسل معتبر نیست.');
+        check(caseTableReady('excel_import_batches'),503,'برای ثبت امن دسته‌های اکسل، مهاجرت ۰۰۶ باید نصب شده باشد.');
+        $previous=query('SELECT actor_id,report_impact_json FROM excel_import_batches WHERE request_key=?',[$requestKey])->fetch();
+        if ($previous) {
+            check((string)($previous['actor_id']??'')===(string)$actor['id'],409,'شناسه دسته قبلاً برای عملیات دیگری استفاده شده است.');
+            $replay=json_decode((string)($previous['report_impact_json']??''),true);
+            check(is_array($replay) && isset($replay['total'],$replay['inserted']),500,'نتیجه ثبت‌شده دسته اکسل قابل بازیابی نیست.');
+            return ['stats'=>$replay,'replay'=>true];
+        }
+    }
     $stats=['total'=>count($rows),'inserted'=>0,'updated'=>0,'unchanged'=>0,'skipped'=>0,'errors'=>0,'issues'=>[],'reasons'=>[]];
     $allowed=array_flip(array_column($contract['exportColumns'],0));
     $seen=[];
@@ -55,6 +67,11 @@ function importRows():array {
     }
     $stats['reasons']=array_values($stats['reasons']);
     query('INSERT INTO import_logs(id,filename,total_rows,inserted_count,updated_count,error_count,imported_by) VALUES(?,?,?,?,?,?,?)',[uuid(),mb_substr($body['filename']??'',0,250),count($rows),$stats['inserted'],$stats['updated'],$stats['errors'],$actor['id']]);
+    if ($requestKey!==null) {
+        query('INSERT INTO excel_import_batches(id,request_key,filename,mode,row_scope,actor_id,total_rows,leads_created,leads_updated,followups_created,followups_deduped,needs_review,error_count,report_impact_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
+            uuid(),$requestKey,mb_substr($body['filename']??'',0,250),$mode,'lead_only',$actor['id'],$stats['total'],$stats['inserted'],$stats['updated'],0,0,0,$stats['errors'],json_encode($stats,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)
+        ]);
+    }
     eventLog('excel.'.$mode,null,(string)count($rows));
     return compact('stats');
 }

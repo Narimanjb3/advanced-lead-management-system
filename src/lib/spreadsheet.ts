@@ -4,10 +4,10 @@ type Field = typeof columns[number][0];
 import { isUuid, mobileKey, normalizeDay, toLatin, trackingKey } from "@/lib/jalali";
 import { UserError } from "./user-error";
 import type { LeadChanges } from "@/lib/server-crm";
-import { importRowLimitMessage } from "@/lib/import-limits";
+import { assertImportRowLimit, importRowLimitMessage, MAX_IMPORT_ROWS } from "@/lib/import-limits";
 
 export const maxFile = 40 * 1024 * 1024;
-const maxRows = 250_000;
+const maxRows = MAX_IMPORT_ROWS;
 export const idLabel = "شناسه پرونده";
 const normalize = (text: string) => toLatin(text).normalize("NFKC").toLowerCase().replace(/ي|ى/g, "ی").replace(/ك/g, "ک").replace(/[\u064b-\u065f\u0670]/g, "").replace(/[\s_\-./،:()ـ\u200b-\u200f\ufeff]+/g, "");
 const extras: Partial<Record<Field | "id", string[]>> = {
@@ -66,7 +66,7 @@ export async function parseSpreadsheet(file: File) {
   if (!sheet?.["!ref"]) throw new UserError("برگه اول فایل خالی است.");
   const range = XLSX.utils.decode_range(sheet["!ref"]);
   const sourceRange = sheet["!fullref"] ? XLSX.utils.decode_range(sheet["!fullref"]) : range;
-  if (sourceRange.e.r >= maxRows + 16) throw new UserError("حداکثر ۲۵۰٬۰۰۰ ردیف در هر فایل قابل پردازش است.", 413);
+  if (sourceRange.e.r >= maxRows + 16) throw new UserError(importRowLimitMessage(maxRows + 1), 413);
   const dense: XLSX.CellObject[][] | undefined = sheet["!data"];
   const cell = (r: number, c: number): XLSX.CellObject | undefined => dense ? dense[r]?.[c] : sheet[XLSX.utils.encode_cell({ r, c })];
   const toText = (data?: XLSX.CellObject) => data && data.v != null && data.t !== "e" ? String(data.v).replace(/\x00/g, "").trim() : "";
@@ -89,7 +89,7 @@ export async function parseSpreadsheet(file: File) {
     if (size > best) { headerRow = r; headers = possible; best = size; }
   }
   if (!best) throw new UserError("سرستون‌های پرونده در برگه اول شناسایی نشدند. از قالب استاندارد استفاده کنید.");
-  if (range.e.r - headerRow > maxRows) throw new UserError("حداکثر ۲۵۰٬۰۰۰ ردیف در هر فایل قابل پردازش است.", 413);
+  if (range.e.r - headerRow > maxRows) throw new UserError(importRowLimitMessage(maxRows + 1), 413);
   const mapped = new Set<Field | "id">();
   for (const h of headers) if (h.field) {
     if (mapped.has(h.field)) throw new UserError(`ستون «${labels.get(h.field)}» بیش از یک بار در فایل تکرار شده است.`);
@@ -138,7 +138,8 @@ export async function parseSpreadsheet(file: File) {
     if (!key) unkeyed++;
     if (sample.length < 4) sample.push({ row: entry.row, name: entry.fields.fullName || "", company: entry.fields.companyName || "", key: entry.fields.trackingCode || entry.fields.mobilePhone || entry.id || "" });
   }
-  if (total > 2000) throw new UserError(importRowLimitMessage(total), 413);
+  try { assertImportRowLimit(total); }
+  catch (error) { throw new UserError(error instanceof Error ? error.message : importRowLimitMessage(total), 413); }
   if (!total) throw new UserError("هیچ ردیف داده‌ای زیر سرستون‌ها پیدا نشد.");
   const preview: ExcelPreview = { filename: file.name.slice(0, 250), sheet: name, total, unkeyed, headerRow: headerRow + 1, columns: headers.map((h) => ({ letter: XLSX.utils.encode_col(h.column), header: h.header.slice(0, 120), label: h.field ? labels.get(h.field)! : null })), sample };
   return { preview, rows };

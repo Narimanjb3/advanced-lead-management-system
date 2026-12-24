@@ -1,11 +1,11 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Play, SearchCheck } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as XLSX from "@e965/xlsx";
 import { Badge, Button, PanelHead, json, reason, request, saveBlob, type OnToast } from "@/components/dot/ui";
 import { faNumber } from "@/lib/jalali";
-import { assertImportRowLimit, countNonEmptyRows } from "@/lib/import-limits";
+import { assertImportRowLimit, countNonEmptyRows, jsonRowBatches, MAX_IMPORT_BATCH_BYTES, MAX_IMPORT_BATCH_ROWS } from "@/lib/import-limits";
 import { integratedSampleCsv, integratedSampleWorkbookBlob } from "@/lib/stage4-excel";
 import "./Stage4Panels.css";
 
@@ -78,7 +78,8 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
   const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [fileError, setFileError] = useState("");
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const batchRequestIds = useRef<string[]>([]);
+  const [progress, setProgress] = useState<{ phase: "preview" | "commit"; processed: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const pickFile = async (file: File | null) => {
@@ -87,8 +88,10 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
     setParsedRows([]);
     setPreview(null);
     setFileError("");
-    if (file.size > 8 * 1024 * 1024) {
-      const message = "حداکثر حجم فایل در این حالت ۸ مگابایت است.";
+    batchRequestIds.current = [];
+    setProgress(null);
+    if (file.size > 40 * 1024 * 1024) {
+      const message = "حداکثر حجم فایل ۴۰ مگابایت است.";
       setFileError(message);
       return toast(message, "error");
     }
@@ -97,7 +100,6 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
       if (!rows.length) return toast("ردیف قابل خواندنی در فایل یافت نشد.", "error");
       setFileName(file.name);
       setParsedRows(rows);
-      setRequestId(crypto.randomUUID());
       toast(`${faNumber(totalRows)} ردیف خوانده شد. اکنون پیش‌نمایش را اجرا کنید.`);
     } catch (err) {
       const message = reason(err);
@@ -110,8 +112,23 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
     if (!parsedRows.length || busy) return;
     setBusy(true);
     try {
-      const res = await request<PreviewResponse>("/api/excel/preview", json("POST", { filename: fileName, mode, rowScope, emptyPolicy, rows: parsedRows }));
-      setPreview(res);
+      const aggregate: PreviewResponse = { preview: true, summary: { totalRows: 0, ready: 0, leadsCreated: 0, leadsUpdated: 0, followupsCreated: 0, followupsDeduped: 0, needsReview: 0, invalid: 0 }, reportImpact: { affectedReports: [], leadsDelta: 0, leadsUpdated: 0, followupsAdded: 0, followupsDeduped: 0, overdueFollowupsAdded: 0, affectedAssignees: [], preservesExistingHistory: true }, rows: [] };
+      let processed = 0;
+      for (const rows of jsonRowBatches(parsedRows, chunk => ({ filename: fileName, mode, rowScope, emptyPolicy, rows: chunk }), MAX_IMPORT_BATCH_ROWS, MAX_IMPORT_BATCH_BYTES)) {
+        const res = await request<PreviewResponse>("/api/excel/preview", json("POST", { filename: fileName, mode, rowScope, emptyPolicy, rows }));
+        for (const key of Object.keys(aggregate.summary) as (keyof PreviewResponse["summary"])[]) aggregate.summary[key] += Number(res.summary[key] ?? 0);
+        aggregate.reportImpact.leadsDelta += res.reportImpact.leadsDelta;
+        aggregate.reportImpact.leadsUpdated += res.reportImpact.leadsUpdated;
+        aggregate.reportImpact.followupsAdded += res.reportImpact.followupsAdded;
+        aggregate.reportImpact.followupsDeduped += res.reportImpact.followupsDeduped;
+        aggregate.reportImpact.overdueFollowupsAdded += res.reportImpact.overdueFollowupsAdded;
+        aggregate.reportImpact.affectedReports = [...new Set([...aggregate.reportImpact.affectedReports, ...res.reportImpact.affectedReports])];
+        aggregate.reportImpact.affectedAssignees = [...new Set([...aggregate.reportImpact.affectedAssignees, ...res.reportImpact.affectedAssignees])];
+        aggregate.rows.push(...res.rows.slice(0, Math.max(0, 250 - aggregate.rows.length)));
+        processed += rows.length;
+        setProgress({ phase: "preview", processed, total: parsedRows.length });
+      }
+      setPreview(aggregate);
     } catch (err) { toast(reason(err), "error"); }
     finally { setBusy(false); }
   };
@@ -123,12 +140,31 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
       return;
     }
     setBusy(true);
+    let processed = 0;
     try {
-      const res = await request<PreviewResponse>("/api/excel/commit", json("POST", { requestId, filename: fileName, mode, rowScope, emptyPolicy, confirmDestructive, rows: parsedRows }));
-      setPreview(res);
+      const aggregate: PreviewResponse = { preview: false, replay: false, summary: { totalRows: 0, ready: 0, leadsCreated: 0, leadsUpdated: 0, followupsCreated: 0, followupsDeduped: 0, needsReview: 0, invalid: 0 }, reportImpact: { affectedReports: [], leadsDelta: 0, leadsUpdated: 0, followupsAdded: 0, followupsDeduped: 0, overdueFollowupsAdded: 0, affectedAssignees: [], preservesExistingHistory: true }, rows: [] };
+      let batchIndex = 0;
+      for (const rows of jsonRowBatches(parsedRows, chunk => ({ requestId: "00000000-0000-4000-8000-000000000000", filename: fileName, mode, rowScope, emptyPolicy, confirmDestructive, rows: chunk }), MAX_IMPORT_BATCH_ROWS, MAX_IMPORT_BATCH_BYTES)) {
+        const requestId = batchRequestIds.current[batchIndex] || (batchRequestIds.current[batchIndex] = crypto.randomUUID());
+        const res = await request<PreviewResponse>("/api/excel/commit", json("POST", { requestId, filename: fileName, mode, rowScope, emptyPolicy, confirmDestructive, rows }));
+        aggregate.replay = aggregate.replay || Boolean(res.replay);
+        for (const key of Object.keys(aggregate.summary) as (keyof PreviewResponse["summary"])[]) aggregate.summary[key] += Number(res.summary[key] ?? 0);
+        aggregate.reportImpact.leadsDelta += res.reportImpact.leadsDelta;
+        aggregate.reportImpact.leadsUpdated += res.reportImpact.leadsUpdated;
+        aggregate.reportImpact.followupsAdded += res.reportImpact.followupsAdded;
+        aggregate.reportImpact.followupsDeduped += res.reportImpact.followupsDeduped;
+        aggregate.reportImpact.overdueFollowupsAdded += res.reportImpact.overdueFollowupsAdded;
+        aggregate.reportImpact.affectedReports = [...new Set([...aggregate.reportImpact.affectedReports, ...res.reportImpact.affectedReports])];
+        aggregate.reportImpact.affectedAssignees = [...new Set([...aggregate.reportImpact.affectedAssignees, ...res.reportImpact.affectedAssignees])];
+        aggregate.rows.push(...res.rows.slice(0, Math.max(0, 250 - aggregate.rows.length)));
+        processed += rows.length;
+        batchIndex++;
+        setProgress({ phase: "commit", processed, total: parsedRows.length });
+      }
+      setPreview(aggregate);
       refresh();
-      toast(res.replay ? "این دسته قبلاً ثبت شده بود (جلوگیری از تکرار)." : "ثبت یکپارچه اکسل با موفقیت انجام شد.");
-    } catch (err) { toast(reason(err), "error"); }
+      toast(aggregate.replay ? "دسته‌های ثبت‌شده بازیابی شدند؛ از ثبت دوباره جلوگیری شد." : "ثبت دسته‌های اکسل با موفقیت انجام شد.");
+    } catch (err) { if (processed) refresh(); toast(processed ? `${faNumber(processed)} ردیف پردازش شد؛ اجرای دوباره با همین فایل از تکرار دسته‌های کامل‌شده جلوگیری می‌کند. ${reason(err)}` : reason(err), "error"); }
     finally { setBusy(false); }
   };
 
@@ -141,13 +177,15 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
 
     {!phpMode ? <div className="s4-notice">مسیرهای <code>POST /api/excel/preview</code> و <code>POST /api/excel/commit</code> در بک‌اند PHP (مهاجرت ۰۰۶) پیاده‌سازی و آزمون شده‌اند. دانلود قالب نمونه بالا در همه حالت‌ها فعال است؛ اجرای پیش‌نمایش و ثبت نیازمند اتصال به بک‌اند PHP است.</div> : <>
       <div className="s4-grid">
-        <label className="field">نوع داده فایل<select className="input" value={rowScope} onChange={(e) => setRowScope(e.target.value as typeof rowScope)}><option value="combined">ترکیبی (لید + مسئول + پیگیری)</option><option value="lead_only">فقط پرونده لید</option><option value="followup_only">فقط پیگیری (متصل به لید موجود)</option></select></label>
-        <label className="field">حالت ثبت<select className="input" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="upsert">ایجاد و به‌روزرسانی</option><option value="create_only">فقط ایجاد</option><option value="update_only">فقط به‌روزرسانی</option></select></label>
-        <label className="field">رفتار خانه‌های خالی<select className="input" value={emptyPolicy} onChange={(e) => setEmptyPolicy(e.target.value as typeof emptyPolicy)}><option value="ignore_empty">نادیده‌گرفتن خانه‌های خالی</option><option value="fill_empty">فقط تکمیل فیلدهای خالی</option><option value="overwrite_empty">بازنویسی با مقدار خالی (نیازمند تأیید)</option></select></label>
+        <label className="field">نوع داده فایل<select className="input" disabled={busy || Boolean(preview)} value={rowScope} onChange={(e) => setRowScope(e.target.value as typeof rowScope)}><option value="combined">ترکیبی (لید + مسئول + پیگیری)</option><option value="lead_only">فقط پرونده لید</option><option value="followup_only">فقط پیگیری (متصل به لید موجود)</option></select></label>
+        <label className="field">حالت ثبت<select className="input" disabled={busy || Boolean(preview)} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="upsert">ایجاد و به‌روزرسانی</option><option value="create_only">فقط ایجاد</option><option value="update_only">فقط به‌روزرسانی</option></select></label>
+        <label className="field">رفتار خانه‌های خالی<select className="input" disabled={busy || Boolean(preview)} value={emptyPolicy} onChange={(e) => setEmptyPolicy(e.target.value as typeof emptyPolicy)}><option value="ignore_empty">نادیده‌گرفتن خانه‌های خالی</option><option value="fill_empty">فقط تکمیل فیلدهای خالی</option><option value="overwrite_empty">بازنویسی با مقدار خالی (نیازمند تأیید)</option></select></label>
         <label className="field">انتخاب فایل XLSX/CSV<input className="input" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => { void pickFile(e.target.files?.[0] ?? null); e.target.value = ""; }}/></label>
       </div>
 
       {fileError && <div className="s4-notice" role="alert">{fileError}</div>}
+
+      {busy && progress && <div className="s4-notice" role="status"><strong>{progress.phase === "preview" ? "پیش‌نمایش" : "ثبت"} مرحله‌ای:</strong> {faNumber(progress.processed)} از {faNumber(progress.total)} ردیف<progress style={{ width: "100%" }} value={Math.floor(progress.processed * 100 / Math.max(1, progress.total))} max={100}/></div>}
 
       {emptyPolicy === "overwrite_empty" && <label className="s4-warn" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={confirmDestructive} onChange={(e) => setConfirmDestructive(e.target.checked)}/> تأیید می‌کنم که خانه‌های خالی فایل می‌توانند مقادیر موجود پرونده را پاک کنند (تاریخچه حذف نمی‌شود).</label>}
 

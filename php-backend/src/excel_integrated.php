@@ -80,6 +80,19 @@ function sanitizeLeadFieldsForExcel(array $rawFields, array $allowed): array {
 }
 
 function runIntegratedExcel(array $body, bool $preview): array {
+    if ($preview) return runIntegratedExcelOperation($body, true);
+    validateIntegratedExcelRows($body['rows'] ?? null);
+    // public/index.php owns the request transaction; the request key and all
+    // row writes commit together or roll back together at that boundary.
+    return runIntegratedExcelOperation($body, false);
+}
+
+function validateIntegratedExcelRows(mixed $rows): void {
+    $rowCount = is_array($rows) ? count($rows) : 0;
+    check($rowCount > 0 && $rowCount <= EXCEL_MAX_BATCH_ROWS, 413, 'هر نوبت ورود باید بین ۱ تا ۲۰۰۰ ردیف داشته باشد؛ هیچ ردیفی ثبت نشد. فایل بزرگ‌تر را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.');
+}
+
+function runIntegratedExcelOperation(array $body, bool $preview): array {
     global $rights, $actor, $contract, $settings;
     $mode = (string) ($body['mode'] ?? 'upsert');
     check(in_array($mode, ['create_only', 'update_only', 'upsert'], true), 400, 'حالت عملیات باید create_only، update_only یا upsert باشد.');
@@ -102,15 +115,15 @@ function runIntegratedExcel(array $body, bool $preview): array {
     }
 
     $rows = $body['rows'] ?? null;
-    $rowCount = is_array($rows) ? count($rows) : 0;
-    check($rowCount > 0 && $rowCount <= EXCEL_MAX_BATCH_ROWS, 413, 'هر نوبت ورود باید بین ۱ تا ۲۰۰۰ ردیف داشته باشد؛ هیچ ردیفی ثبت نشد. فایل بزرگ‌تر را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.');
+    validateIntegratedExcelRows($rows);
 
     $requestId = isset($body['requestId']) && is_string($body['requestId']) && trim($body['requestId']) !== '' ? trim($body['requestId']) : null;
     if (!$preview && $requestId !== null) {
         check(validId($requestId), 400, 'شناسه یکتای درخواست (requestId) معتبر نیست.');
         if (caseTableReady('excel_import_batches')) {
-            $prev = query('SELECT * FROM excel_import_batches WHERE request_key=? AND actor_id=?', [$requestId, $actor['id']])->fetch();
+            $prev = query('SELECT * FROM excel_import_batches WHERE request_key=?', [$requestId])->fetch();
             if ($prev) {
+                check((string) $prev['actor_id'] === (string) $actor['id'], 409, 'شناسهٔ دستهٔ اکسل قبلاً برای کاربر دیگری استفاده شده است.');
                 return [
                     'batchId' => $prev['id'],
                     'replay' => true,

@@ -8,6 +8,7 @@ import { ActivityPanel } from "./Management";
 import { Badge, Button, Empty, Failure, Heading, Hint, IconButton, PanelHead, fileDownload, reason, request, saveBlob, useRemote, type OnToast } from "./ui";
 import { sampleWorkbookBlob } from "@/lib/excel-template";
 import { IntegratedExcelStudio } from "@/components/dot/IntegratedExcelStudio";
+import { jsonRowBatches, MAX_IMPORT_BATCH_BYTES, MAX_IMPORT_BATCH_ROWS } from "@/lib/import-limits";
 
 const copy = {
   import: { title: "ورود اکسل", subtitle: "سرنخ‌های جدید را از فایل به بانک پرونده‌ها اضافه کنید.", run: "ثبت پرونده‌های جدید", done: "نتیجه ورود اکسل", icon: FileUp, how: "پرونده‌های موجود بدون تغییر می‌مانند. سطر دارای اطلاعات ناقص هم پرونده می‌گیرد و بعداً قابل تکمیل است." },
@@ -26,6 +27,7 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
   const [error, setError] = useState("");
   const [result, setResult] = useState<ImportResult | null>(null);
   const [progress, setProgress] = useState<{ processed: number; total: number } | null>(null);
+  const importBatchIds = useRef<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const t = copy[mode];
   const matchCount = preview?.columns.filter(({ label }) => label).length ?? 0;
@@ -38,7 +40,7 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
   }, [busy]);
   const choose = (chosen: File | null) => {
     if (busy) return;
-    setError(""); setPreview(null); setResult(null); setStage(0); setFile(null);
+    setError(""); setPreview(null); setResult(null); setStage(0); setFile(null); importBatchIds.current=[]; setProgress(null);
     if (!chosen) return;
     if (!/\.(xlsx|xls|csv)$/i.test(chosen.name)) { setError("فایل XLSX، XLS یا CSV انتخاب کنید."); return; }
     if (!chosen.size || chosen.size > 40 * 1024 * 1024) { setError("اندازه فایل باید بیشتر از صفر و کمتر از ۴۰ مگابایت باشد."); return; }
@@ -70,13 +72,27 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
     if (!file || !preview || busy) return;
     setBusy(true); setError(""); setProgress(null);
     let finished = false;
+    let confirmedRows = 0;
     try {
       if(process.env.NEXT_PUBLIC_PHP==="1"){
         const parsed=await (await import("@/lib/spreadsheet")).parseSpreadsheet(file);
-        const payload=JSON.stringify({mode,policy,addNew:canInsert && addNew,filename:file.name,rows:Array.from(parsed.rows())});
-        if(new Blob([payload]).size>8000000) throw new Error("حجم داده زیاد است؛ فایل را تقسیم کنید.");
-        const res=await request<{stats:ImportResult}>("/api/leads/import",{method:"POST",body:payload});
-        setResult(res.stats); setStage(2); refresh(); return;
+        const aggregate:ImportResult={total:0,inserted:0,updated:0,unchanged:0,skipped:0,errors:0,issues:[],reasons:[]};
+        const reasonMap=new Map<ImportResult["reasons"][number]["category"],ImportResult["reasons"][number]>();
+        const batches=jsonRowBatches(parsed.rows(),rows=>({mode,policy,addNew:canInsert && addNew,filename:file.name,requestId:"",rows}),MAX_IMPORT_BATCH_ROWS,MAX_IMPORT_BATCH_BYTES);
+        let batchIndex=0;
+        for(const rows of batches){
+          const requestId=importBatchIds.current[batchIndex] || (importBatchIds.current[batchIndex]=crypto.randomUUID());
+          const res=await request<{stats:ImportResult}>("/api/leads/import",{method:"POST",body:JSON.stringify({mode,policy,addNew:canInsert && addNew,filename:file.name,requestId,rows})});
+          const stats=res.stats;
+          for(const key of ["total","inserted","updated","unchanged","skipped","errors"] as const) aggregate[key]+=stats[key];
+          aggregate.issues.push(...stats.issues);
+          for(const item of stats.reasons){const existing=reasonMap.get(item.category);if(existing) existing.count+=item.count;else reasonMap.set(item.category,{...item});}
+          batchIndex++;
+          confirmedRows+=rows.length;
+          setProgress({processed:confirmedRows,total:parsed.preview.total});
+        }
+        aggregate.reasons=[...reasonMap.values()];
+        setResult(aggregate); setStage(2); refresh(); return;
       }
       const res = await fetch("/api/leads/import", { method: "POST", headers: { Accept: "application/x-ndjson" }, body: form("commit") });
       if (!res.ok || !res.body) { const body = await res.json().catch(() => null); throw new Error(body?.error || "پردازش فایل شروع نشد."); }
@@ -96,7 +112,7 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
         }
       }
       if (!finished) throw new Error("ارتباط قطع شد. پیش از تلاش دوباره، سابقه عملیات را بررسی کنید.");
-    } catch (err) { setError(reason(err)); refresh(); } finally { setBusy(false); }
+    } catch (err) { setError(confirmedRows ? `${faNumber(confirmedRows)} ردیف در دسته‌های کامل‌شده پردازش شد؛ با تکرار همین اجرا از ثبت دوبارهٔ آن‌ها جلوگیری می‌شود. ${reason(err)}` : reason(err)); refresh(); } finally { setBusy(false); }
   };
   const template = async () => { try { await fileDownload("/api/leads/export?template=true", "dot-crm-template.xlsx"); } catch (err) { toast(reason(err), "error"); } };
   const sample = () => { try { saveBlob(sampleWorkbookBlob(), "dot-crm-sample-with-guide.xlsx"); toast("قالب نمونه با دو ردیف داده ساختگی و راهنما دانلود شد."); } catch (err) { toast(reason(err), "error"); } };
@@ -144,7 +160,7 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
           </>}
         </div>
       </section>
-      <section className="panel excel-guide"><PanelHead title={mode === "sync" ? "قواعد همگام‌سازی" : "راهنمای ورود اطلاعات"} subtitle="قبل از پردازش فایل" icon={<FileSpreadsheet size={19}/>}/><div className="guide-content"><p>{t.how}</p><ul><li><span>۱</span><div><strong>ساختار استاندارد</strong><p>۲۵ ستون اصلی پرونده پشتیبانی می‌شود. ستون «{entityField[1]}» هم اختیاری است؛ اگر خالی باشد از وجود نام شرکت تشخیص داده می‌شود.</p></div></li><li><span>۲</span><div><strong>{mode === "sync" ? "شناسه پرونده را نگه دارید" : "فیلدهای ناقص مجازند"}</strong><p>{mode === "sync" ? "خروجی اکسل شامل ستون شناسه است. آن را برای به‌روزرسانی دقیق در فایل حفظ کنید." : "فیلدهای ثبت‌نشده خالی می‌مانند. برای جلوگیری از تکرار کد پیگیری یا شماره همراه را وارد کنید."}</p></div></li><li><span>۳</span><div><strong>کنترل حجم فایل</strong><p>سقف هر نوبت ورود ۲٬۰۰۰ ردیف و حجم فایل ۴۰ مگابایت است. فایل بزرگ‌تر پیش از ارسال و ثبت رد می‌شود؛ آن را به بخش‌های حداکثر ۲٬۰۰۰ ردیفی تقسیم کنید.</p></div></li></ul><hr/><button type="button" className="text-btn" onClick={template}><Download size={16}/> دریافت قالب ۲۵ ستونه <ArrowLeft size={15}/></button></div></section>
+      <section className="panel excel-guide"><PanelHead title={mode === "sync" ? "قواعد همگام‌سازی" : "راهنمای ورود اطلاعات"} subtitle="قبل از پردازش فایل" icon={<FileSpreadsheet size={19}/>}/><div className="guide-content"><p>{t.how}</p><ul><li><span>۱</span><div><strong>ساختار استاندارد</strong><p>۲۵ ستون اصلی پرونده پشتیبانی می‌شود. ستون «{entityField[1]}» هم اختیاری است؛ اگر خالی باشد از وجود نام شرکت تشخیص داده می‌شود.</p></div></li><li><span>۲</span><div><strong>{mode === "sync" ? "شناسه پرونده را نگه دارید" : "فیلدهای ناقص مجازند"}</strong><p>{mode === "sync" ? "خروجی اکسل شامل ستون شناسه است. آن را برای به‌روزرسانی دقیق در فایل حفظ کنید." : "فیلدهای ثبت‌نشده خالی می‌مانند. برای جلوگیری از تکرار کد پیگیری یا شماره همراه را وارد کنید."}</p></div></li><li><span>۳</span><div><strong>کنترل حجم فایل</strong><p>فایل تا ۲۰۰٬۰۰۰ ردیف پشتیبانی می‌شود. سامانه آن را خودکار به دسته‌های حداکثر ۲٬۰۰۰ ردیفی تقسیم می‌کند و حجم هر درخواست را جداگانه کنترل می‌کند.</p></div></li></ul><hr/><button type="button" className="text-btn" onClick={template}><Download size={16}/> دریافت قالب ۲۵ ستونه <ArrowLeft size={15}/></button></div></section>
     </div>
     <ActivityPanel revision={revision} kind={mode === "import" ? "excel.import" : "excel.sync"} title="تاریخچه این عملیات" compact/>
   </div>;

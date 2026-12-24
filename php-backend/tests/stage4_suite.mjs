@@ -454,6 +454,20 @@ test('7. Integrated Excel: preview, reportImpact, ambiguous assignee, cross-team
   // Batches log recorded
   const batches = (await call(S.mgrA, 'excel/batches')).data.data;
   assert.ok(batches.some((b) => b.filename === 'stage4-test.xlsx'));
+
+  // Legacy import requests are also safely replayable by their per-batch key.
+  const legacyRequestId = randomUUID();
+  const legacyCode = `00${Math.floor(100000 + Math.random() * 899999)}`;
+  const legacyBody = {
+    mode: 'import', filename: 'stage4-legacy-retry.csv', requestId: legacyRequestId,
+    rows: [{ row: 2, fields: { trackingCode: legacyCode, fullName: 'ورود دسته‌ای قابل بازیابی', mobilePhone: uniqueMobile() } }],
+  };
+  const legacyCommit = (await call(S.mgrA, 'leads/import', { body: legacyBody })).data;
+  assert.equal(legacyCommit.stats.inserted, 1);
+  const legacyReplay = (await call(S.mgrA, 'leads/import', { body: legacyBody })).data;
+  assert.equal(legacyReplay.replay, true);
+  assert.equal(legacyReplay.stats.inserted, 1);
+  await call(S.mgrB, 'leads/import', { body: legacyBody, status: 409 });
 });
 
 test('8. Organization chart and phone-SMS queue: scope, consent, phone guards, template rights, and manual handoff', async () => {
