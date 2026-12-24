@@ -5,6 +5,7 @@
  * Proposed contracts are described separately in api-contract.proposed.json.
  */
 export type Resource<T> = { status: "idle" | "loading" | "ready" | "error" | "uncertain" | "forbidden"; data: T | null; error?: string | null };
+export type LeadsPagination = { page: number; limit: number; total: number; totalPages: number };
 export type HostResult<T> =
   | { status: "success"; data: T }
   | { status: "error"; message: string; retryable?: boolean; code?: string }
@@ -99,6 +100,8 @@ export type CommunicationsActions = {
   commandQueue: (queueId: string, command: QueueCommand) => Promise<HostResult<void>>;
   /** Read-only: GET /api/sms/preferences/{leadId} per lead (PHP backend). Missing callback = consent unknown. */
   loadConsents?: (leadIds: string[]) => Promise<HostResult<ConsentMap>>;
+  /** Load the next server-paged leads batch without dropping already loaded rows or selected IDs. */
+  loadMoreLeads?: () => Promise<HostResult<void>>;
   logCallResult: (leadId: string, input: CallResultInput) => Promise<HostResult<void>>;
   /** PROPOSED: optional persistence; absence means local-session only. */
   recordHandoff?: (record: HandoffRecord) => Promise<HostResult<void>>;
@@ -112,6 +115,8 @@ export type CommunicationsView = "overview" | "templates" | "compose" | "queues"
 export type CommunicationsFeatureProps = {
   session: CommunicationsSession; capabilities: CommunicationsCapabilities;
   templates: Resource<SmsTemplate[]>; leads: Resource<CommLead[]>; queues: Resource<SmsQueue[]>; history: Resource<CommunicationEvent[]>;
+  /** Server paging from GET /api/leads; this module displays only rows loaded so far. */
+  leadsPagination?: LeadsPagination;
   consents?: ConsentMap; team?: TeamMember[]; actions: CommunicationsActions;
   initialView?: CommunicationsView; initialLeadId?: string | null; initialQueueId?: string | null;
   initialMode?: "single" | "group"; initialSelectedIds?: string[];

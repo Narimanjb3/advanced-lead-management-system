@@ -47,6 +47,21 @@ describe("communications views render", () => {
       assert.ok(!/<button[^>]*>[^<]*ارسال خودکار/.test(html));
     }
   });
+  test("recipient picker exposes server paging and explains loaded-only search", () => {
+    const html = render({ initialMode: "group", leadsPagination: { page: 1, limit: 100, total: 245, totalPages: 3 }, actions: { ...actions, loadMoreLeads: async () => ok(undefined) } }, "compose");
+    assert.ok(html.includes("بارگذاری ۱۰۰ پروندهٔ بعدی"));
+    assert.ok(html.includes("جست‌وجو در پرونده‌های بارگذاری‌شده انجام می‌شود"));
+    assert.ok(html.includes("انتخاب همهٔ نتایج"));
+  });
+  test("call picker exposes paging and explains loaded-only search", () => {
+    const html = render({ leadsPagination: { page: 1, limit: 100, total: 245, totalPages: 3 }, actions: { ...actions, loadMoreLeads: async () => ok(undefined) } }, "call");
+    assert.ok(html.includes("بارگذاری ۱۰۰ پروندهٔ بعدی"));
+    assert.ok(html.includes("برای دیدن موارد بیشتر، صفحهٔ بعدی را بارگذاری کنید"));
+  });
+  test("overview explains its today-only follow-up search", () => {
+    const html = render({}, "overview");
+    assert.ok(html.includes("این نما فقط پیگیری‌های امروز را جست‌وجو می‌کند"));
+  });
 });
 
 describe("data states", () => {

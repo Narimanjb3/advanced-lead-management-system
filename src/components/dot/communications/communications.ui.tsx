@@ -2,8 +2,8 @@
 /** Scoped primitives. Icons are from lucide-react (verified dependency in reference package.json). */
 import { AlertCircle, Check, ChevronDown, Copy, Inbox, LoaderCircle, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { attemptDeviceHandoff, browserHandoffEnvironment, CAPABILITY_REASONS, createSingleFlight, detectDeviceLinkSupport, initials } from "./communications.logic";
-import type { CommunicationsCapabilities, HandoffOutcome, HostResult, Resource } from "./communications.types";
+import { attemptDeviceHandoff, browserHandoffEnvironment, CAPABILITY_REASONS, createSingleFlight, detectDeviceLinkSupport, faNumber, initials } from "./communications.logic";
+import type { CommunicationsCapabilities, HandoffOutcome, HostResult, LeadsPagination, Resource } from "./communications.types";
 
 export function Btn({ kind = "secondary", size = "normal", className = "", type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "soft" | "quiet" | "danger"; size?: "normal" | "small" }) {
   return <button type={type} className={`saza-comm-btn saza-comm-btn--${kind} ${size === "small" ? "saza-comm-btn--small" : ""} ${className}`} {...props} />;
@@ -26,6 +26,28 @@ export function ResourceGate<T>({ resource, loadingLabel, empty, retry, children
   if (resource.status === "forbidden") return <Notice tone="info"><strong>دسترسی ندارید.</strong> {resource.error || "مجوز این داده در میزبان تأیید نشده است."}</Notice>;
   if (!resource.data?.length) return <>{empty}</>;
   return <>{children(resource.data)}</>;
+}
+/** Shared progressive paging for every lead picker/list in communications. */
+export function LeadPageControl({ pagination, loadMore }: { pagination?: LeadsPagination; loadMore?: () => Promise<HostResult<void>> }) {
+  const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  if (!pagination) return null;
+  const loaded = Math.min(pagination.page * pagination.limit, pagination.total);
+  const hasMore = pagination.page < pagination.totalPages;
+  const run = async () => {
+    if (busy || !hasMore || !loadMore) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await loadMore();
+      if (result.status !== "success") setError(result.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "خطای ناشناخته");
+    } finally { setBusy(false); }
+  };
+  return <div className="saza-comm-inline" aria-live="polite">
+    <span className="saza-comm-muted">{faNumber(loaded)} از {faNumber(pagination.total)} پروندهٔ قابل‌دسترسی بارگذاری شده</span>
+    {error && <Notice tone="error">بارگذاری پرونده‌های بیشتر انجام نشد: {error}</Notice>}
+    {hasMore && loadMore ? <Btn kind="secondary" size="small" disabled={busy} onClick={() => void run()}>{busy ? "در حال بارگذاری…" : `بارگذاری ${faNumber(pagination.limit)} پروندهٔ بعدی`}</Btn> : hasMore ? <span className="saza-comm-muted">بارگذاری صفحهٔ بعد از میزبان در دسترس نیست.</span> : <span className="saza-comm-muted">همهٔ پرونده‌های قابل‌دسترسی بارگذاری شده‌اند.</span>}
+  </div>;
 }
 export function Field({ label, hint, required, children }: { label: ReactNode; hint?: ReactNode; required?: boolean; children: ReactNode }) { return <label className="saza-comm-field"><span className="saza-comm-field-label">{label}{required && <b aria-hidden="true"> *</b>}</span>{children}{hint && <small>{hint}</small>}</label>; }
 export function SectionHead({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) { return <div className="saza-comm-section-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>; }

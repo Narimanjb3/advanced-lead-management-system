@@ -4,15 +4,15 @@ import { useRef, useState } from "react";
 import { buildTelLink, callablePhone, can, filterLeads, leadTitle, makeRequestId, normalizeJalaliDay, toPersianDigits } from "./communications.logic";
 import type { CallResultInput, CommLead, HandoffOutcome } from "./communications.types";
 import { useComm } from "./communications.context";
-import { AccessNotice, Avatar, Badge, Btn, CopyButton, Details, Empty, Field, HandoffFeedback, Notice, OperationFeedback, ResourceGate, SectionHead, StepStrip, useDeviceHandoff, useOperation } from "./communications.ui";
+import { AccessNotice, Avatar, Badge, Btn, CopyButton, Details, Empty, Field, HandoffFeedback, LeadPageControl, Notice, OperationFeedback, ResourceGate, SectionHead, StepStrip, useDeviceHandoff, useOperation } from "./communications.ui";
 
 export function Calls() {
   const { props, go, leadId } = useComm(); const [query, setQuery] = useState("");
   if (!can(props.capabilities, "viewLeads")) return <AccessNotice capability="viewLeads" />;
   const lead = props.leads.data?.find((l) => l.id === leadId);
-  if (!lead) return <section className="saza-comm-panel"><SectionHead title="تماس و ثبت نتیجه" subtitle={props.scopeLabel || "فقط لیدهای قابل‌دسترسی شما"} /><label className="saza-comm-search"><Search size={17} aria-hidden="true" /><input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="نام، شرکت یا شمارهٔ لید…" aria-label="جستجوی لید برای تماس" /></label><ResourceGate resource={props.leads} retry={() => props.actions.reload("leads")} empty={<Empty title="لیدی در دسترس نیست" />}>
+  if (!lead) return <section className="saza-comm-panel"><SectionHead title="تماس و ثبت نتیجه" subtitle={props.scopeLabel || "فقط لیدهای قابل‌دسترسی شما"} /><label className="saza-comm-search"><Search size={17} aria-hidden="true" /><input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="نام، شرکت یا شمارهٔ لید…" aria-label="جستجوی لید برای تماس" /></label>{props.leadsPagination && <p className="saza-comm-muted">جست‌وجو فقط روی لیدهای بارگذاری‌شده انجام می‌شود؛ برای دیدن موارد بیشتر، صفحهٔ بعدی را بارگذاری کنید.</p>}<ResourceGate resource={props.leads} retry={() => props.actions.reload("leads")} empty={<Empty title="لیدی در دسترس نیست" />}>
     {(rows) => <ul className="saza-comm-select-list">{filterLeads(rows.filter((l) => l.status !== "archived"), query).map((l) => <li key={l.id}><button type="button" onClick={() => go("call", { leadId: l.id })}><Avatar name={leadTitle(l)} /><span><strong>{leadTitle(l)}</strong><small>{l.companyName || l.city || "بدون شرکت"}</small></span><span dir="ltr">{callablePhone(l) ? toPersianDigits(callablePhone(l)) : <Badge tone="rose">بدون شماره</Badge>}</span><ArrowLeft size={16} /></button></li>)}</ul>}
-  </ResourceGate></section>;
+  </ResourceGate><LeadPageControl pagination={props.leadsPagination} loadMore={props.actions.loadMoreLeads} /></section>;
   return <CallFlow lead={lead} />;
 }
 function CallFlow({ lead }: { lead: CommLead }) {

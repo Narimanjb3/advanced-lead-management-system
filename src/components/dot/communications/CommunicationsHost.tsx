@@ -86,7 +86,11 @@ export function CommunicationsHost({ session, toast, openLead, initialView, init
   // Reads (real endpoints)
   const templatesRes = useRemote<{ data: { id: string; title: string; body: string; active: number | string; createdBy?: string | null; updatedAt?: string | null }[] }>(smsEnabled ? "/api/sms/templates" : null, rev.templates);
   const queuesRes = useRemote<{ data: CampaignRow[] }>(smsEnabled ? "/api/sms/campaigns" : null, rev.queues);
-  const leadsRes = useRemote<ListResult>(`/api/leads?${new URLSearchParams({ limit: String(LEAD_LIMIT) })}`, rev.leads);
+  const leadsRes = useRemote<ListResult>(`/api/leads?${new URLSearchParams({ limit: String(LEAD_LIMIT), page: "1" })}`, rev.leads);
+  const [extraLeads, setExtraLeads] = useState<CommLead[]>([]);
+  const [loadedLeadPage, setLoadedLeadPage] = useState(1);
+  const leadLoadGeneration = useRef(0);
+  const leadPageBusy = useRef<number | null>(null);
 
   const queues = useMemo<SmsQueue[] | null>(() => queuesRes.data?.data.map((q) => ({
     id: q.id, title: q.title, status: q.status, createdAt: q.createdAt, pending: q.pending, sentReported: q.sentReported, skipped: q.skipped,
@@ -94,7 +98,11 @@ export function CommunicationsHost({ session, toast, openLead, initialView, init
   })) ?? null, [queuesRes.data]);
   const queuesRef = useRef<SmsQueue[] | null>(queues);
   useEffect(() => { queuesRef.current = queues; }, [queues]);
-  const leads = useMemo(() => (leadsRes.data?.data ?? []) as CommLead[], [leadsRes.data]);
+  const leads = useMemo(() => {
+    const byId = new Map<string, CommLead>();
+    for (const lead of [...((leadsRes.data?.data ?? []) as CommLead[]), ...extraLeads]) byId.set(lead.id, lead);
+    return [...byId.values()];
+  }, [leadsRes.data, extraLeads]);
   const leadNames = useMemo(() => new Map(leads.map((l) => [l.id, l.fullName])), [leads]);
 
   // Activity history: real GET /api/activity (reports right). Client-side kind filter keeps both backends correct.
@@ -120,6 +128,28 @@ export function CommunicationsHost({ session, toast, openLead, initialView, init
     : historyState.key !== historyKey ? { status: "loading", data: null }
     : historyState.error ? { status: "error", data: null, error: historyState.error }
     : { status: "ready", data: historyState.data };
+
+  const loadMoreLeads = (): Promise<HostResult<void>> => run(false, async () => {
+    const pagination = leadsRes.data?.pagination;
+    if (!pagination) throw new Error("اطلاعات صفحه‌بندی لیدها در دسترس نیست.");
+    if (loadedLeadPage >= pagination.totalPages) return;
+    const generation = leadLoadGeneration.current;
+    if (leadPageBusy.current === generation) return;
+    leadPageBusy.current = generation;
+    const nextPage = loadedLeadPage + 1;
+    try {
+      const params = new URLSearchParams({ limit: String(LEAD_LIMIT), page: String(nextPage) });
+      const response = await request<ListResult>(`/api/leads?${params}`);
+      if (generation !== leadLoadGeneration.current) return;
+      if (response.pagination.page !== nextPage) throw new Error("میزبان صفحهٔ درخواستی لیدها را برنگرداند.");
+      setExtraLeads((current) => {
+        const byId = new Map(current.map((lead) => [lead.id, lead]));
+        for (const lead of response.data as CommLead[]) byId.set(lead.id, lead);
+        return [...byId.values()];
+      });
+      setLoadedLeadPage(nextPage);
+    } finally { if (leadPageBusy.current === generation) leadPageBusy.current = null; }
+  });
 
   const actions: CommunicationsActions = {
     saveTemplate: (input) => smsEnabled ? run(true, async () => {
@@ -165,11 +195,16 @@ export function CommunicationsHost({ session, toast, openLead, initialView, init
         return out;
       });
     },
+    loadMoreLeads,
     logCallResult: (leadId, input: CallResultInput) => run(true, async () => {
       await request(`/api/leads/${encodeURIComponent(leadId)}/followup`, json("POST", input));
     }),
     openLead,
-    reload: (section) => { if (section !== "consents") bump(section); },
+    reload: (section) => {
+      if (section === "consents") return;
+      if (section === "leads") { leadLoadGeneration.current += 1; setExtraLeads([]); setLoadedLeadPage(1); }
+      bump(section);
+    },
     toast: (message, kind) => toast(message, kind === "info" ? "success" : kind),
   };
 
@@ -197,6 +232,7 @@ export function CommunicationsHost({ session, toast, openLead, initialView, init
     capabilities={capabilities}
     templates={smsEnabled ? resourceFrom({ data: templatesRes.data?.data.map((t) => ({ ...t, active: Boolean(Number(t.active)) })) ?? null, error: templatesRes.error, loading: templatesRes.loading }) : { status: "error", data: null, error: "مرکز پیامک فقط در بک‌اند PHP فعال است." }}
     leads={leadsRes.error ? { status: "error", data: null, error: leadsRes.error } : resourceFrom({ data: leadsRes.data ? leads : null, error: "", loading: leadsRes.loading })}
+    leadsPagination={leadsRes.data ? { ...leadsRes.data.pagination, page: loadedLeadPage } : undefined}
     queues={smsEnabled ? resourceFrom({ data: queues, error: queuesRes.error, loading: queuesRes.loading }) : { status: "error", data: null, error: "مرکز پیامک فقط در بک‌اند PHP فعال است." }}
     history={history}
     team={session.profiles.map((u) => ({ id: u.id, name: u.name }))}

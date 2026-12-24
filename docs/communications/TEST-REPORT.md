@@ -1,26 +1,27 @@
 # گزارش آزمون — مرکز ارتباطات
 
-آزمون‌ها در کپی کاری روی درایو F از `main` و کامیت پایهٔ `4b1f10061bb3571853527a8e692003d48c616216` انجام شده‌اند؛ فایل‌های ماژول روی همان کپی ادغام شده‌اند. فایل‌های PHP، SQL و تنظیمات واقعی هاست تغییر داده نشده‌اند.
+این گزارش برای اصلاح صفحه‌بندی لیدها در مرکز ارتباطات تهیه شده است. مبنا `v0.1.0-alpha.17` با commit `088f5387c638c26f238c0ec08e419ca77f696a28` بود. تغییرات PHP و schema در این اصلاح وجود ندارد.
 
 ## نتایج
 
 | آزمون | دستور/روش | نتیجه |
 |---|---|---|
-| نصب وابستگی‌ها | `npm ci --cache F:\SAZA-CRM-Workspace\npm-cache --no-audit --fund=false` | موفق؛ ۳۹۳ بسته اضافه شد |
-| lint پروژه | `npm run lint` | موفق، exit 0 |
-| TypeScript | `npm run typecheck` | موفق، exit 0 |
-| منطق ماژول | `node --import tsx --test tests/communications.logic.test.ts` | ۲۶/۲۶ موفق |
-| رندر ماژول | `node --import tsx --test tests/communications.render.test.tsx` | ۱۳/۱۳ موفق |
-| تست رگرسیون گزارش | `node --import tsx --test tests/reports-lib.test.ts` | ۹/۹ موفق |
-| ساخت استاتیک PHP | `SAZACRM_STATIC_EXPORT=1 npm run build -- --webpack` | موفق؛ مسیرهای `/`، `/_not-found`، `/icon.svg` و `/reset-password` تولید شدند |
-| بررسی whitespace | `git diff --check` | موفق |
-| lint نحو فایل‌های PHP موجود | `php -l php-backend/src/sms.php` و `php -l php-backend/src/crm.php` | هر دو موفق؛ این فایل‌ها در این تغییر ویرایش نشدند |
+| lint پروژه | `npm run lint` | موفق |
+| TypeScript | `npm run typecheck` | موفق |
+| منطق ارتباطات | `node --import tsx --test tests/communications.logic.test.ts` | ۲۶/۲۶ موفق |
+| رندر ارتباطات | `node --import tsx --test tests/communications.render.test.tsx` | ۱۶/۱۶ موفق |
+| رگرسیون گزارش‌ها | `node --import tsx --test tests/reports-lib.test.ts` | ۹/۹ موفق |
+| build استاتیک برای هاست PHP | `SAZACRM_STATIC_EXPORT=1 npm run build -- --webpack` | موفق |
+| آزمون یکپارچگی Stage 4 | `node --test php-backend/tests/stage4_suite.mjs` | ۸/۸ موفق روی MariaDB 11.4.13 موقت؛ مهاجرت‌های ۰۰۱ تا ۰۱۰ اعمال شدند |
+| PHP syntax و محدودهٔ دسترسی | `php -l` روی فایل‌های PHP و `php php-backend/tests/rbac_scope_test.php` | موفق |
+| whitespace | `git diff --check` | موفق |
 
-## آزمون‌های اجرا‌نشده
+آزمون MariaDB در کانتینر یکبارمصرف جداگانه با پایگاه داده و گذرواژهٔ آزمایشی تصادفی انجام شد. کانتینر پس از آزمون حذف شد. این آزمون هیچ اتصال یا تغییری به پایگاه دادهٔ هاست نداشت.
 
-- اجرای یکپارچهٔ API روی PHP + MariaDB 11.4 در این محیط انجام نشد؛ این بسته هیچ کد PHP یا migration جدیدی ندارد.
-- آزمون تعاملی مرورگر روی سایت زنده، و آزمون واقعی `sms:` و `tel:` روی Android/iOS انجام نشد.
-- نصب، ارتقا و بازگشت روی DirectAdmin انجام نشد.
-- دسترس‌پذیری با صفحه‌خوان جداگانه بررسی نشد.
+## مرزهای تأیید
 
-گزارش آزمون داخل ZIP ورودی مربوط به demo جداگانهٔ همان ZIP است و به‌عنوان آزمون سایت یا هاست SAZA CRM محسوب نشده است. هیچ ادعای «بدون باگ» یا «نصب‌شده روی هاست» مطرح نمی‌شود.
+- آزمون‌های رابط، صفحه‌بندی تدریجی، حفظ لیدهای بارگذاری‌شده و شفاف‌بودن محدودهٔ جست‌وجو را پوشش می‌دهند؛ جست‌وجو تا زمان بارگذاری صفحه‌های بیشتر فقط روی داده‌های بارگذاری‌شده انجام می‌شود.
+- آزمون Stage 4 مسیرهای backend، نقش‌ها، Excel، پیگیری و صف دستی پیامک گوشی را روی MariaDB بررسی می‌کند؛ تغییر رابط صفحه‌بندی را در مرورگر واقعی تأیید نمی‌کند.
+- مرور کامل سایت زنده، رفتار `tel:` و `sms:` روی گوشی و نصب/بازگشت در DirectAdmin در این مرحله انجام نشده است.
+- ارسال پیامک از سرور وجود ندارد؛ handoff گوشی اثبات تحویل پیام نیست.
+- تغییرات هنوز روی هاست نصب نشده‌اند.

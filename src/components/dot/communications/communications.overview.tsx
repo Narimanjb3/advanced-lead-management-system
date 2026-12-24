@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { can, callablePhone, EVENT_KIND_LABEL, faNumber, filterLeads, leadTitle, queueProgress, relativeTime, tehranDateKey, todayJalali, toPersianDigits } from "./communications.logic";
 import type { CommLead, CommunicationEvent } from "./communications.types";
 import { useComm } from "./communications.context";
-import { AccessNotice, Avatar, Badge, Btn, Empty, ResourceGate, SectionHead } from "./communications.ui";
+import { AccessNotice, Avatar, Badge, Btn, Empty, LeadPageControl, ResourceGate, SectionHead } from "./communications.ui";
 
 export function Overview() {
   const { props, go, localEvents } = useComm();
@@ -13,7 +13,7 @@ export function Overview() {
   const leads = useMemo(() => (props.leads.data ?? []).filter((l) => l.status !== "archived"), [props.leads.data]);
   const today = todayJalali();
   const due = useMemo(() => leads.filter((l) => l.nextActionDate === today), [leads, today]);
-  const visible = filterLeads(showAll ? leads : due, query).slice(0, showAll ? 1000 : 5);
+  const visible = filterLeads(showAll ? leads : due, query).slice(0, showAll ? leads.length : 5);
   const queue = props.queues.data?.find((q) => q.status === "active");
   const events = [...localEvents, ...(props.history.data ?? [])].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 3);
   const pending = props.queues.data?.filter((q) => q.status === "active").reduce((n, q) => n + q.pending, 0) ?? 0;
@@ -30,9 +30,11 @@ export function Overview() {
         <SectionHead title={showAll ? "لیدهای قابل‌دسترسی" : "پیگیری‌های امروز"} subtitle={props.scopeLabel || "فقط لیدهای قابل‌دسترسی شما"} action={<Btn size="small" kind="quiet" onClick={() => setShowAll(!showAll)}>{showAll ? "فقط امروز" : "نمایش همه"}<ChevronLeft size={14} aria-hidden="true" /></Btn>} />
         {!can(props.capabilities, "viewLeads") ? <AccessNotice capability="viewLeads" /> : <>
           <label className="saza-comm-search"><Search size={17} aria-hidden="true" /><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جستجوی نام، شرکت یا شماره…" aria-label="جستجوی لید در پیگیری‌ها" /></label>
+          {!showAll && <p className="saza-comm-muted">این نما فقط پیگیری‌های امروز را جست‌وجو می‌کند؛ برای جست‌وجوی سایر لیدها «نمایش همه» را انتخاب کنید.</p>}
           <ResourceGate resource={props.leads} retry={() => props.actions.reload("leads")} empty={<Empty title="لیدی در دسترس نیست" text="میزبان هنوز پرونده‌ای در محدودهٔ شما تحویل نداده است." />}>
             {() => visible.length ? <ul className="saza-comm-lead-list">{visible.map((lead) => <LeadRow key={lead.id} lead={lead} />)}</ul> : <Empty title={query ? "لیدی با این جست‌وجو پیدا نشد" : "برای امروز پیگیری ثبت نشده است"} text={query ? "نام یا شمارهٔ دیگری را جست‌وجو کنید." : "می‌توانید از «نمایش همه» یک لید انتخاب کنید."} />}
           </ResourceGate>
+          {showAll && <LeadPageControl pagination={props.leadsPagination} loadMore={props.actions.loadMoreLeads} />}
           <div className="saza-comm-panel-footer"><span><Users size={14} aria-hidden="true" /> {faNumber(visible.length)} لید در این نما</span><Btn size="small" kind="quiet" disabled={!can(props.capabilities, "prepareGroup")} onClick={() => go("compose", { mode: "group", leadId: null })}>آماده‌سازی گروهی <ArrowLeft size={14} aria-hidden="true" /></Btn></div>
         </>}
       </section>
