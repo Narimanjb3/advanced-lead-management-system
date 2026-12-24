@@ -11,7 +11,7 @@ export const views: Record<View, { text: string; icon: LucideIcon; group: string
   home: { text: "نمای کلی", icon: LayoutDashboard, group: "فضای کاری" },
   leads: { text: "پرونده‌های لید", icon: ContactRound, group: "فضای کاری" },
   followups: { text: "مرکز پیگیری", icon: CalendarClock, group: "فضای کاری" },
-  sms: { text: "مرکز پیامک", icon: MessageSquare, group: "فضای کاری" },
+  sms: { text: "مرکز ارتباطات", icon: MessageSquare, group: "فضای کاری" },
   import: { text: "ورود اکسل", icon: FileUp, group: "مدیریت داده‌ها" },
   sync: { text: "به‌روزرسانی اکسل", icon: DatabaseBackup, group: "مدیریت داده‌ها" },
   export: { text: "خروجی اکسل", icon: FileDown, group: "مدیریت داده‌ها" },

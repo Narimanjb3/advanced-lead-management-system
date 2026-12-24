@@ -1,0 +1,27 @@
+{
+  "title": "قرارداد مرکز ارتباطات — وضعیت هر مسیر",
+  "reference": { "repository": "https://github.com/Narimanjb3/advanced-lead-management-system", "branch": "main", "commit": "4b1f10061bb3571853527a8e692003d48c616216", "version": "v0.1.0-alpha.16" },
+  "status_legend": { "verified": "در کد همان کامیت دیده شد (فایل و خط در source)", "proposed": "وجود ندارد؛ فقط پیشنهاد است و ماژول آن را فراخوانی نمی‌کند" },
+  "verified": [
+    { "method": "GET", "path": "/api/leads?limit=N", "source": "php-backend/src/read.php (paging: limit ≤ 100)", "used_for": "فهرست لیدهای قابل‌دسترسی؛ فقط ۱۰۰ مورد اول" },
+    { "method": "GET", "path": "/api/leads/{id}", "source": "php-backend/src/crm.php", "used_for": "پروندهٔ یک لید (برای تاریخچهٔ لید؛ ماژول فعلاً مستقیم استفاده نمی‌کند)" },
+    { "method": "POST", "path": "/api/leads/{id}/followup", "source": "php-backend/src/crm.php; src/components/dot/LeadDialogs.tsx", "body": ["requestId", "callOutcome", "stageAtTime", "notes", "lostReason", "nextAction", "nextActionDate"], "used_for": "ثبت دستی نتیجهٔ تماس" },
+    { "method": "GET|POST", "path": "/api/sms/templates", "source": "php-backend/src/sms.php", "body_post": ["id?", "title", "body", "active", "requestId"], "body_patch": ["id", "title", "body", "active"], "rights": "sms؛ نوشتن: sms_templates یا manage" },
+    { "method": "DELETE", "path": "/api/sms/templates/{id}", "source": "php-backend/src/sms.php", "rights": "sms + (sms_templates|manage)" },
+    { "method": "GET|POST", "path": "/api/sms/campaigns", "source": "php-backend/src/sms.php", "body_post": ["requestId", "title", "templateId | messageBody", "leadIds[1..1000]"], "rights": "sms" },
+    { "method": "GET|PATCH", "path": "/api/sms/campaigns/{id}", "source": "php-backend/src/sms.php", "patch_body": ["action: pause|resume|cancel"], "rights": "sms + مالک یا manage" },
+    { "method": "GET", "path": "/api/sms/campaigns/{id}/recipients/{rid}/draft", "source": "php-backend/src/sms.php", "returns": ["recipientId", "leadId", "name", "phone", "message"], "note": "تنها مسیر برگرداندن شماره؛ deliveryVerified=false" },
+    { "method": "PATCH", "path": "/api/sms/campaigns/{id}/recipients/{rid}", "source": "php-backend/src/sms.php", "body": ["status: sent_reported|skipped", "confirmedByOperator (برای sent_reported الزامی)"] },
+    { "method": "GET|PATCH", "path": "/api/sms/preferences/{leadId}", "source": "php-backend/src/sms.php", "note": "GET در ماژول استفاده می‌شود؛ PATCH نیاز documented=true" },
+    { "method": "GET", "path": "/api/activity?kind=…&limit=…", "source": "php-backend/src/management.php:14-21 (حق reports)", "kinds_used": ["sms.recipient.sent_reported", "sms.recipient.skipped", "sms.campaign.create", "sms.consent", "report.create"], "note": "kind دقیق؛ فیلتر سمت کلاینت هم اعمال می‌شود" },
+    { "kind": "schema", "source": "php-backend/migrations/009, 010", "tables": ["sms_templates", "sms_contact_preferences", "sms_campaigns", "sms_campaign_recipients"], "note": "ستون category در مهاجرت ۰۰۹ وجود ندارد" }
+  ],
+  "proposed": [
+    { "id": "template.category", "status": "proposed", "endpoint": null, "column": "sms_templates.category VARCHAR(80) NULL", "why": "در مرجع نیست؛ ماژول فیلتر دسته را فقط وقتی نشان می‌دهد که داده برسد" },
+    { "id": "call.duration", "status": "proposed", "endpoint": null, "column": "duration_seconds", "why": "در followup_logs و user_activities ستونی برای مدت تماس نیست؛ ماژول آن را ارسال نمی‌کند" },
+    { "id": "template.variables.extend", "status": "proposed", "endpoint": "smsValidateBody در sms.php", "why": "فقط name و company پذیرفته می‌شوند؛ بقیه غیرفعال‌اند" },
+    { "id": "handoff.persistence", "status": "proposed", "endpoint": null, "why": "ثبت بین‌نشستی «احتمال بازشدن برنامه»؛ امروز فقط در حافظهٔ نشست است" },
+    { "id": "sms.preferences.batch", "status": "proposed", "endpoint": null, "why": "خواندن دسته‌ای رضایت؛ امروز یک درخواست به‌ازای هر لید" }
+  ],
+  "non_goals": ["ارسال خودکار یا پس‌زمینه‌ای پیامک", "ارسال گروهی خودکار", "تأیید تحویل پیامک یا انجام تماس", "تولید PHP یا SQL"]
+}

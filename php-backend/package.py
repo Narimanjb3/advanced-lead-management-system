@@ -92,7 +92,17 @@ def build(output: Path, version: str, source_commit: str, allow_dirty_candidate:
     files["docs/RELEASE-PROCESS.md"] = (ROOT / "docs/RELEASE-PROCESS.md").read_bytes()
     files["docs/UIUX-INTEGRATION-STATUS.md"] = (ROOT / "docs/UIUX-INTEGRATION-STATUS.md").read_bytes()
     files["docs/CRM-FOLLOWUP-SMS-INTEGRATION.md"] = (ROOT / "docs/CRM-FOLLOWUP-SMS-INTEGRATION.md").read_bytes()
-    files["docs/CRM-ALPHA16-CANDIDATE.md"] = (ROOT / "docs/CRM-ALPHA16-CANDIDATE.md").read_bytes()
+    release_label = version.removeprefix("v")
+    alpha_match = re.search(r"-alpha\.(\d+)$", release_label, re.IGNORECASE)
+    candidate_name = (
+        f"CRM-ALPHA{alpha_match.group(1)}-CANDIDATE.md"
+        if alpha_match
+        else "CRM-CANDIDATE.md"
+    )
+    candidate_doc = ROOT / "docs" / candidate_name
+    if not candidate_doc.is_file():
+        raise SystemExit(f"Release candidate documentation is missing: {candidate_doc.name}")
+    files[f"docs/{candidate_doc.name}"] = candidate_doc.read_bytes()
     files["docs/PHONE-SMS-UPDATE.md"] = (ROOT / "docs/PHONE-SMS-UPDATE.md").read_bytes()
     files["checks/diagnose.sql"] = (BASE / "checks/diagnose.sql").read_bytes()
 
