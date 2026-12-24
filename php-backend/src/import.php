@@ -6,7 +6,8 @@ function importRows():array {
     $insert=$mode==='import' || ($body['addNew']??false)===true;
     check(!$insert || $rights['import'],403);
     $rows=$body['rows']??[];
-    check(is_array($rows) && count($rows)>0 && count($rows)<=2000,413);
+    $rowCount=is_array($rows)?count($rows):0;
+    check($rowCount>0 && $rowCount<=2000,413,'هر نوبت ورود باید بین ۱ تا ۲۰۰۰ ردیف داشته باشد؛ هیچ ردیفی ثبت نشد. فایل بزرگ‌تر را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.');
     $stats=['total'=>count($rows),'inserted'=>0,'updated'=>0,'unchanged'=>0,'skipped'=>0,'errors'=>0,'issues'=>[],'reasons'=>[]];
     $allowed=array_flip(array_column($contract['exportColumns'],0));
     $seen=[];

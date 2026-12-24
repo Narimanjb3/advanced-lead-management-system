@@ -4,6 +4,7 @@ type Field = typeof columns[number][0];
 import { isUuid, mobileKey, normalizeDay, toLatin, trackingKey } from "@/lib/jalali";
 import { UserError } from "./user-error";
 import type { LeadChanges } from "@/lib/server-crm";
+import { importRowLimitMessage } from "@/lib/import-limits";
 
 export const maxFile = 40 * 1024 * 1024;
 const maxRows = 250_000;
@@ -137,6 +138,7 @@ export async function parseSpreadsheet(file: File) {
     if (!key) unkeyed++;
     if (sample.length < 4) sample.push({ row: entry.row, name: entry.fields.fullName || "", company: entry.fields.companyName || "", key: entry.fields.trackingCode || entry.fields.mobilePhone || entry.id || "" });
   }
+  if (total > 2000) throw new UserError(importRowLimitMessage(total), 413);
   if (!total) throw new UserError("هیچ ردیف داده‌ای زیر سرستون‌ها پیدا نشد.");
   const preview: ExcelPreview = { filename: file.name.slice(0, 250), sheet: name, total, unkeyed, headerRow: headerRow + 1, columns: headers.map((h) => ({ letter: XLSX.utils.encode_col(h.column), header: h.header.slice(0, 120), label: h.field ? labels.get(h.field)! : null })), sample };
   return { preview, rows };

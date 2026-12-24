@@ -53,12 +53,17 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
   const inspect = async () => {
     if (!file || busy) return;
     setBusy(true); setError("");
-    try { if(process.env.NEXT_PUBLIC_PHP==="1"){
-        const parsed=await (await import("@/lib/spreadsheet")).parseSpreadsheet(file);
-        if(parsed.preview.total>2000) throw new Error("فایل را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.");
-        setPreview(parsed.preview); setStage(1); return;
+    try {
+      if (process.env.NEXT_PUBLIC_PHP === "1") {
+        const parsed = await (await import("@/lib/spreadsheet")).parseSpreadsheet(file);
+        setPreview(parsed.preview);
+        setStage(1);
+      } else {
+        const res = await request<{ preview: ExcelPreview }>("/api/leads/import", { method: "POST", body: form("preview") });
+        setPreview(res.preview);
+        setStage(1);
       }
-      const res = await request<{ preview: ExcelPreview }>("/api/leads/import", { method: "POST", body: form("preview") }); setPreview(res.preview); setStage(1); }
+    }
     catch (err) { setError(reason(err)); } finally { setBusy(false); }
   };
   const execute = async () => {
@@ -139,7 +144,7 @@ export function DataUpload({ mode, revision, refresh, toast, canInsert }: { mode
           </>}
         </div>
       </section>
-      <section className="panel excel-guide"><PanelHead title={mode === "sync" ? "قواعد همگام‌سازی" : "راهنمای ورود اطلاعات"} subtitle="قبل از پردازش فایل" icon={<FileSpreadsheet size={19}/>}/><div className="guide-content"><p>{t.how}</p><ul><li><span>۱</span><div><strong>ساختار استاندارد</strong><p>۲۵ ستون اصلی پرونده پشتیبانی می‌شود. ستون «{entityField[1]}» هم اختیاری است؛ اگر خالی باشد از وجود نام شرکت تشخیص داده می‌شود.</p></div></li><li><span>۲</span><div><strong>{mode === "sync" ? "شناسه پرونده را نگه دارید" : "فیلدهای ناقص مجازند"}</strong><p>{mode === "sync" ? "خروجی اکسل شامل ستون شناسه است. آن را برای به‌روزرسانی دقیق در فایل حفظ کنید." : "فیلدهای ثبت‌نشده خالی می‌مانند. برای جلوگیری از تکرار کد پیگیری یا شماره همراه را وارد کنید."}</p></div></li><li><span>۳</span><div><strong>کنترل حجم فایل</strong><p>سقف هر اجرا ۲۵۰٬۰۰۰ ردیف و ۴۰ مگابایت؛ در فایل‌های بزرگ‌تر داده را تقسیم کنید.</p></div></li></ul><hr/><button type="button" className="text-btn" onClick={template}><Download size={16}/> دریافت قالب ۲۵ ستونه <ArrowLeft size={15}/></button></div></section>
+      <section className="panel excel-guide"><PanelHead title={mode === "sync" ? "قواعد همگام‌سازی" : "راهنمای ورود اطلاعات"} subtitle="قبل از پردازش فایل" icon={<FileSpreadsheet size={19}/>}/><div className="guide-content"><p>{t.how}</p><ul><li><span>۱</span><div><strong>ساختار استاندارد</strong><p>۲۵ ستون اصلی پرونده پشتیبانی می‌شود. ستون «{entityField[1]}» هم اختیاری است؛ اگر خالی باشد از وجود نام شرکت تشخیص داده می‌شود.</p></div></li><li><span>۲</span><div><strong>{mode === "sync" ? "شناسه پرونده را نگه دارید" : "فیلدهای ناقص مجازند"}</strong><p>{mode === "sync" ? "خروجی اکسل شامل ستون شناسه است. آن را برای به‌روزرسانی دقیق در فایل حفظ کنید." : "فیلدهای ثبت‌نشده خالی می‌مانند. برای جلوگیری از تکرار کد پیگیری یا شماره همراه را وارد کنید."}</p></div></li><li><span>۳</span><div><strong>کنترل حجم فایل</strong><p>سقف هر نوبت ورود ۲٬۰۰۰ ردیف و حجم فایل ۴۰ مگابایت است. فایل بزرگ‌تر پیش از ارسال و ثبت رد می‌شود؛ آن را به بخش‌های حداکثر ۲٬۰۰۰ ردیفی تقسیم کنید.</p></div></li></ul><hr/><button type="button" className="text-btn" onClick={template}><Download size={16}/> دریافت قالب ۲۵ ستونه <ArrowLeft size={15}/></button></div></section>
     </div>
     <ActivityPanel revision={revision} kind={mode === "import" ? "excel.import" : "excel.sync"} title="تاریخچه این عملیات" compact/>
   </div>;

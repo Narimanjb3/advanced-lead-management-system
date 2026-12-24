@@ -101,6 +101,10 @@ function runIntegratedExcel(array $body, bool $preview): array {
         check(!empty($body['confirmDestructive']), 409, 'بازنویسی مقادیر موجود با خانه‌های خالی نیازمند تأیید صریح (confirmDestructive=true) است.');
     }
 
+    $rows = $body['rows'] ?? null;
+    $rowCount = is_array($rows) ? count($rows) : 0;
+    check($rowCount > 0 && $rowCount <= EXCEL_MAX_BATCH_ROWS, 413, 'هر نوبت ورود باید بین ۱ تا ۲۰۰۰ ردیف داشته باشد؛ هیچ ردیفی ثبت نشد. فایل بزرگ‌تر را به بخش‌های حداکثر ۲۰۰۰ ردیفی تقسیم کنید.');
+
     $requestId = isset($body['requestId']) && is_string($body['requestId']) && trim($body['requestId']) !== '' ? trim($body['requestId']) : null;
     if (!$preview && $requestId !== null) {
         check(validId($requestId), 400, 'شناسه یکتای درخواست (requestId) معتبر نیست.');
@@ -125,9 +129,6 @@ function runIntegratedExcel(array $body, bool $preview): array {
             }
         }
     }
-
-    $rows = $body['rows'] ?? null;
-    check(is_array($rows) && count($rows) > 0 && count($rows) <= EXCEL_MAX_BATCH_ROWS, 413, 'تعداد ردیف‌ها باید بین ۱ تا ۲۰۰۰ باشد.');
 
     $allowed = array_flip(array_column($contract['exportColumns'], 0));
     $activeUsers = query("SELECT id,name,email,role,team_id teamId FROM users WHERE status='active'")->fetchAll();

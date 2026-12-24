@@ -5,6 +5,7 @@ import { useState } from "react";
 import * as XLSX from "@e965/xlsx";
 import { Badge, Button, PanelHead, json, reason, request, saveBlob, type OnToast } from "@/components/dot/ui";
 import { faNumber } from "@/lib/jalali";
+import { assertImportRowLimit, countNonEmptyRows } from "@/lib/import-limits";
 import { integratedSampleCsv, integratedSampleWorkbookBlob } from "@/lib/stage4-excel";
 import "./Stage4Panels.css";
 
@@ -45,8 +46,10 @@ async function parseIntegratedFile(file: File) {
   const sheet = book.Sheets[book.SheetNames[0]];
   const matrix = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, raw: false, defval: "" });
   const headers = (matrix[0] || []).map((h) => String(h).trim());
+  const totalRows = countNonEmptyRows(matrix.slice(1));
+  assertImportRowLimit(totalRows);
   const rows: Record<string, unknown>[] = [];
-  for (let i = 1; i < matrix.length && rows.length < 2000; i++) {
+  for (let i = 1; i < matrix.length; i++) {
     const line = matrix[i];
     if (!line || !line.some((cell) => String(cell).trim() !== "")) continue;
     const fields: Record<string, string> = {};
@@ -63,7 +66,7 @@ async function parseIntegratedFile(file: File) {
     if (Object.keys(followup).length) item.followup = followup;
     rows.push(item);
   }
-  return { headers, rows };
+  return { headers, rows, totalRows };
 }
 
 export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void; toast: OnToast }) {
@@ -74,21 +77,33 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
   const [fileName, setFileName] = useState("");
   const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [fileError, setFileError] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
 
   const pickFile = async (file: File | null) => {
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) return toast("حداکثر حجم فایل در این حالت ۸ مگابایت است.", "error");
+    setFileName("");
+    setParsedRows([]);
+    setPreview(null);
+    setFileError("");
+    if (file.size > 8 * 1024 * 1024) {
+      const message = "حداکثر حجم فایل در این حالت ۸ مگابایت است.";
+      setFileError(message);
+      return toast(message, "error");
+    }
     try {
-      const { rows } = await parseIntegratedFile(file);
+      const { rows, totalRows } = await parseIntegratedFile(file);
       if (!rows.length) return toast("ردیف قابل خواندنی در فایل یافت نشد.", "error");
       setFileName(file.name);
       setParsedRows(rows);
-      setPreview(null);
       setRequestId(crypto.randomUUID());
-      toast(`${faNumber(rows.length)} ردیف خوانده شد. اکنون پیش‌نمایش را اجرا کنید.`);
-    } catch (err) { toast(reason(err), "error"); }
+      toast(`${faNumber(totalRows)} ردیف خوانده شد. اکنون پیش‌نمایش را اجرا کنید.`);
+    } catch (err) {
+      const message = reason(err);
+      setFileError(message);
+      toast(message, "error");
+    }
   };
 
   const runPreview = async () => {
@@ -131,6 +146,8 @@ export function IntegratedExcelStudio({ refresh, toast }: { refresh: () => void;
         <label className="field">رفتار خانه‌های خالی<select className="input" value={emptyPolicy} onChange={(e) => setEmptyPolicy(e.target.value as typeof emptyPolicy)}><option value="ignore_empty">نادیده‌گرفتن خانه‌های خالی</option><option value="fill_empty">فقط تکمیل فیلدهای خالی</option><option value="overwrite_empty">بازنویسی با مقدار خالی (نیازمند تأیید)</option></select></label>
         <label className="field">انتخاب فایل XLSX/CSV<input className="input" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => { void pickFile(e.target.files?.[0] ?? null); e.target.value = ""; }}/></label>
       </div>
+
+      {fileError && <div className="s4-notice" role="alert">{fileError}</div>}
 
       {emptyPolicy === "overwrite_empty" && <label className="s4-warn" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={confirmDestructive} onChange={(e) => setConfirmDestructive(e.target.checked)}/> تأیید می‌کنم که خانه‌های خالی فایل می‌توانند مقادیر موجود پرونده را پاک کنند (تاریخچه حذف نمی‌شود).</label>}
 
